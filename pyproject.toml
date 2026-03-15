@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "finra-whale-pool"
+version = "1.0.0"
+description = "FINRA TRF Institutional Dark Pool Flow Tracker"
+requires-python = ">=3.10"
+dependencies = [
+    "polars",
+    "pandas",
+    "yfinance",
+    "matplotlib",
+    "numpy",
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.32.1",
+    "python-multipart==0.0.20",
+    "sse-starlette==2.2.1",
+    "sqlalchemy==2.0.36",
+    "aiofiles==24.1.0",
+    "python-dotenv==1.0.1",
+    "pydantic==2.10.3",
+    "anyio",
+]
+
+[tool.setuptools.packages.find]
+# Auto-discover: picks up 'backend' package + root-level modules
+where = ["."]
+include = ["backend*"]
+
+# Root-level scripts are plain modules, not packages — listed explicitly
+[tool.setuptools.py-modules]
+# (declared below via package-data, root scripts stay importable via pip install -e .)
+
+[project.scripts]
+whale-main   = "whale_pool_feed:analyze_quantamental_flow"
+whale-legacy = "whale_pool_feed_legacy:analyze_quantamental_flow"
+

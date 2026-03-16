@@ -7,7 +7,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   loading: boolean
-  mode: 'main' | 'legacy'
+  mode: 'main' | 'legacy' | 'beta'
 }>()
 
 const emit = defineEmits<{
@@ -100,10 +100,13 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const isMain = computed(() => props.mode === 'main')
-const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : 'text-purple-400')
+const isBeta = computed(() => props.mode === 'beta')
+const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : isBeta.value ? 'text-orange-400' : 'text-purple-400')
 const btnClass = computed(() => isMain.value
   ? 'btn-primary'
-  : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-purple-600 text-white hover:bg-purple-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
+  : isBeta.value
+    ? 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-orange-600 text-white hover:bg-orange-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
+    : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-purple-600 text-white hover:bg-purple-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
 )
 
 function onBlur() {

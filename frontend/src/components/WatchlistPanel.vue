@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Star, Plus, Pencil, Check, X, AlertCircle } from 'lucide-vue-next'
 import { useWatchlistStore, POPULAR_TICKERS } from '../stores/watchlistStore'
@@ -20,6 +20,7 @@ const addInput = ref('')
 const addError = ref<string | null>(null)
 const showDropdown = ref(false)
 const highlightedIdx = ref(-1)
+const addInputRef = ref<HTMLInputElement | null>(null)
 
 const suggestions = computed(() => {
   const q = addInput.value.trim().toUpperCase()
@@ -36,6 +37,7 @@ function openAddMode() {
   addError.value = null
   showDropdown.value = true
   highlightedIdx.value = -1
+  nextTick(() => { addInputRef.value?.focus() })
 }
 
 function openEditMode() {
@@ -112,7 +114,7 @@ function runTicker(sym: string) {
 </script>
 
 <template>
-  <div class="panel-glass-cyan rounded-xl overflow-visible">
+  <div class="panel-glass-cyan rounded-xl overflow-visible relative z-10">
     <!-- Header -->
     <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border-muted">
       <div class="flex items-center gap-2">
@@ -163,11 +165,11 @@ function runTicker(sym: string) {
     </div>
 
     <!-- Body -->
-    <div class="px-5 py-4">
+    <div class="px-5 py-4 overflow-visible">
 
       <!-- ── ADD MODE ──────────────────────────────────── -->
       <div v-if="mode === 'add'" class="space-y-3">
-        <div class="relative">
+        <div class="relative overflow-visible">
           <div class="flex gap-2">
             <input
               ref="addInputRef"
@@ -177,7 +179,6 @@ function runTicker(sym: string) {
               :placeholder="t('watchlist.addPlaceholder')"
               maxlength="8"
               autocomplete="off"
-              autofocus
               @click="showDropdown = true"
               @focus="showDropdown = true"
               @blur="onAddBlur"
@@ -201,7 +202,7 @@ function runTicker(sym: string) {
           <!-- Suggestions dropdown -->
           <div
             v-if="showDropdown && suggestions.length"
-            class="absolute top-full left-0 right-0 mt-1 z-50 rounded-xl border border-border-muted overflow-hidden shadow-2xl"
+            class="absolute top-full left-0 right-0 mt-1 z-[200] rounded-xl border border-border-muted overflow-hidden shadow-2xl"
             style="background: rgba(15,22,41,0.98); backdrop-filter: blur(12px);"
           >
             <div class="px-3 py-1.5 border-b border-border-muted">

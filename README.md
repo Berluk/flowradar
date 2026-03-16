@@ -79,10 +79,77 @@ A pre-merge backup is created in `backups/` before every ingest. Backups older t
 
 ---
 
-## Project Structure
+## 🤖 AI Interpretation (Gemini Flash)
+
+After running a whale analysis you can request an AI-powered interpretation of the results directly from the dashboard. The feature uses **Google Gemini 2.0 Flash** via the official `google-genai` SDK.
+
+### Setup
+
+1. Get a free API key at **https://aistudio.google.com/app/apikey**
+2. Add it to `backend/.env`:
+
+```env
+GEMINI_API_KEY=your_key_here
+# Optional — override model (default: gemini-2.0-flash)
+# GEMINI_MODEL=gemini-2.0-flash
+```
+
+3. Restart the backend: `uvicorn backend.main:app --reload --port 8000`
+
+### How it works
 
 ```
-finra/
+whale_pool_feed.py stdout + summary_json
+        ↓  (server-side signal filter)
+  Only signal-rich lines kept:
+  BLOCK TRADE · REGIME · VWAP · ANOMALY · WHALE
+  ACCUMULATION · DISTRIBUTION · DARK POOL · PREMIUM
+  Large-number lines (≥5 digits) · Emoji summary lines
+        ↓
+  POST /api/ai/interpret  (FastAPI)
+        ↓
+  Gemini Flash API  (system prompt in English)
+        ↓
+  SSE stream → AiPanel.vue  (rendered Markdown)
+        ↓
+  Optional: PATCH /api/ai/save/{run_id} → SQLite
+```
+
+**Why filter logs first?** Raw stdout from whale_pool_feed can be 100–300 lines. The filter strips tqdm progress bars, separator lines, and verbose library output, reducing the payload to ~10–30 signal-rich lines and cutting token cost by ~80%.
+
+### Language toggle (EN / PL)
+
+The request is **always sent in English** (the system prompt is in English for optimal model performance). A `locale` parameter controls the *response* language:
+
+- `🇬🇧 English` — model responds in English (default)
+- `🇵🇱 Polish` — a translation instruction is appended to the prompt; the model responds in Polish
+
+The toggle is available directly in the AI panel header and defaults to the current app language.
+
+### Manual trigger
+
+The button **🤖 Analyze with AI** appears below the flow chart after a successful analysis. It is **never triggered automatically** — you decide when to call the API.
+
+### Estimated token cost (Gemini 2.0 Flash)
+
+| Scenario | Input tokens (est.) | Output tokens | Cost |
+|---|---|---|---|
+| Typical analysis (filtered logs) | ~1 500 | ~500 | **~$0.003** |
+| Heavy analysis (many block trades) | ~3 000 | ~800 | **~$0.006** |
+| 10 analyses / day | — | — | **~$0.03–0.06 / day** |
+
+Prices based on Gemini 2.0 Flash public pricing (March 2026).
+
+### Save to history
+
+After the AI response is complete, a **Save** button appears (requires a valid `run_id`). This persists the full interpretation text to the `analysis_runs` table in SQLite under the `ai_interpretation` column.
+
+---
+
+
+
+```
+flowradar/
 ├── whale_pool_feed.py          ← main script (dual-stream, tiered CVD)
 ├── whale_pool_lake.parquet     ← main database (tiered schema)
 ├── whale_pool_feed_legacy.py   ← legacy v1 (weighted CVD, archive only)
@@ -95,8 +162,34 @@ finra/
 ├── charts_whale/               ← main charts (whale_pool_feed.py)
 ├── charts_whale_legacy/        ← legacy v1 charts
 ├── backups/                    ← automatic lake backups
+├── backend/
+│   ├── main.py                 ← FastAPI app entry point
+│   ├── .env                    ← secrets (GEMINI_API_KEY etc.) — never commit
+│   ├── requirements.txt
+│   ├── routers/
+│   │   ├── analysis.py         ← SSE analysis endpoints
+│   │   ├── ai_analysis.py      ← POST /api/ai/interpret · PATCH /api/ai/save
+│   │   ├── history.py
+│   │   └── lake.py
+│   ├── services/
+│   │   ├── whale_main_service.py
+│   │   ├── gemini_service.py   ← Gemini Flash streaming client + log filter
+│   │   └── …
+│   └── models/
+│       └── analysis_run.py     ← SQLAlchemy model (includes ai_interpretation col)
+├── frontend/
+│   └── src/
+│       ├── components/
+│       │   ├── AiPanel.vue     ← AI interpretation panel (EN/PL toggle)
+│       │   └── …
+│       ├── i18n/
+│       │   ├── en.ts           ← English translations (includes ai.* keys)
+│       │   └── pl.ts           ← Polish translations (includes ai.* keys)
+│       └── stores/
+│           └── analysisStore.ts ← includes aiInterpretation state
 └── tests/
     ├── conftest.py             ← shared fixtures (CSV builders)
+    ├── test_gemini_service.py  ← 24 unit tests for AI service
     ├── main/
     │   └── test_whale_pool_feed.py      ← 65 tests for the main script
     └── legacy/

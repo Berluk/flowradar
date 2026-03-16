@@ -11,6 +11,7 @@ import AnalysisToast from '../components/AnalysisToast.vue'
 import HeroHeader from '../components/HeroHeader.vue'
 import IntegrityPanel from '../components/IntegrityPanel.vue'
 import WatchlistPanel from '../components/WatchlistPanel.vue'
+import AiPanel from '../components/AiPanel.vue'
 import { applyMoodColor } from '../composables/useMoodColor'
 import { RefreshCw, CheckCircle } from 'lucide-vue-next'
 
@@ -27,6 +28,7 @@ const toastVisible = ref(false)
 const toastSummaryJson = ref<string | null>(null)
 const toastChartUrl = ref<string | null>(null)
 const chartRef = ref<HTMLElement | null>(null)
+const currentRunId = ref<number | null>(null)
 
 async function handleRefresh() {
   refreshing.value = true
@@ -42,6 +44,9 @@ function runAnalysis(ticker: string, minDom: number) {
   store.mainChartUrl = null
   store.mainRunning = true
   toastVisible.value = false
+  toastSummaryJson.value = null
+  currentRunId.value = null
+  store.clearAiInterpretation()
   _analysisTicker = ticker
 
   const url = `/api/analysis/run/main?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}`
@@ -54,6 +59,7 @@ function runAnalysis(ticker: string, minDom: number) {
     try {
       const p = JSON.parse(e.data)
       if (p.chart_url) store.mainChartUrl = p.chart_url
+      if (p.run_id) currentRunId.value = p.run_id
       if (p.summary_json) toastSummaryJson.value = p.summary_json
       else if (p.ticker) toastSummaryJson.value = JSON.stringify({ regime: p.regime ?? '', dp_total_vol: 0 })
       toastChartUrl.value = p.chart_url ?? null
@@ -228,6 +234,14 @@ onMounted(handleRefresh)
     <div ref="chartRef">
       <ChartDisplay :chart-url="store.mainChartUrl" :ticker="_analysisTicker || undefined" mode="main" :summary-json="toastSummaryJson" />
     </div>
+
+    <!-- AI Interpretation Panel -->
+    <AiPanel
+      :ticker="_analysisTicker || ''"
+      :summary-json="toastSummaryJson"
+      :raw-logs="store.mainLogs"
+      :run-id="currentRunId"
+    />
 
   </div>
 </template>

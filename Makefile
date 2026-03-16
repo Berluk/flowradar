@@ -1,10 +1,11 @@
 PYTHON = python3
 CLEANUP_SCRIPT = cleanup_charts.py
-WHALE_SCRIPT  = whale_pool_feed.py           # main (dual-stream VWAP)
-WHALE_LEGACY  = whale_pool_feed_legacy.py    # legacy v1 (weighted CVD)
+WHALE_SCRIPT  = whale_pool_feed.py
+WHALE_LEGACY  = whale_pool_feed_legacy.py
+WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake
 
 help:
 	@echo "🛠️  FINRA Dark Pool Toolset"
@@ -16,6 +17,11 @@ help:
 	@echo "  make scan TICKER=XYZ MIN_DOM=10   -> Analiza CVD z niższym progiem dominacji"
 	@echo "  make build                        -> Bulk: wszystkie CSV -> whale_pool_lake.parquet"
 	@echo "  make buildall                     -> Bulk: wszystkie CSV -> WSZYSTKIE trzy jeziora"
+	@echo ""
+	@echo "── WHALE BETA (ADV log-scaled floor + audit + validator) ─────────────"
+	@echo "  make beta_feed FILE=plik.csv      -> Ingestion 1 pliku do whale_pool_lake_beta.parquet"
+	@echo "  make beta_scan TICKER=XYZ         -> Analiza beta dla tickera"
+	@echo "  make buildbeta                    -> Bulk: wszystkie CSV -> whale_pool_lake_beta.parquet"
 	@echo ""
 	@echo "── WHALE LEGACY (stary — weighted CVD v1) ────────────────────────────"
 	@echo "  make legacy_feed FILE=plik.csv    -> Ingestion do whale_pool_lake_legacy.parquet"
@@ -52,6 +58,19 @@ build:
 
 buildall:
 	$(PYTHON) $(BULK_SCRIPT) --all
+
+buildbeta:
+	$(PYTHON) $(BULK_SCRIPT) --beta
+
+# ── WHALE BETA ────────────────────────────────────────────────────────────────
+
+beta_feed:
+	@if [ -z "$(FILE)" ]; then echo "❌ BŁĄD: make beta_feed FILE=nazwa_pliku.csv"; exit 1; fi
+	$(PYTHON) $(WHALE_BETA) --update_file $(FILE)
+
+beta_scan:
+	@if [ -z "$(TICKER)" ]; then echo "❌ BŁĄD: make beta_scan TICKER=AAPL"; exit 1; fi
+	$(PYTHON) $(WHALE_BETA) $(TICKER) $(DOM_FLAG)
 
 # ── WHALE LEGACY ──────────────────────────────────────────────────────────────
 

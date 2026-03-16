@@ -5,14 +5,25 @@
  */
 import { computed } from 'vue'
 import { useAnalysisStore } from '../stores/analysisStore'
+import { useMarketQuotesStore } from '../stores/marketQuotesStore'
 
 const store = useAnalysisStore()
+const marketStore = useMarketQuotesStore()
 
 const items = computed(() => {
   const base = [
     { label: 'MAIN LAKE',   value: store.lakeStatus?.main.sessions.toLocaleString()   ?? '—', color: 'text-accent-cyan' },
     { label: 'LEGACY LAKE', value: store.lakeStatus?.legacy.sessions.toLocaleString() ?? '—', color: 'text-purple-400' },
   ]
+
+  // Real-time market quotes
+  const quotes = marketStore.quotes.map(q => {
+    const price = q.price != null ? q.price.toFixed(2) : '—'
+    const chg = q.change_pct != null ? (q.change_pct >= 0 ? `+${q.change_pct.toFixed(2)}%` : `${q.change_pct.toFixed(2)}%`) : ''
+    const value = chg ? `${price} ${chg}` : price
+    const color = q.change_pct == null ? 'text-gray-500' : q.change_pct >= 0 ? 'text-emerald-400' : 'text-red-400'
+    return { label: q.sym, value, color }
+  })
 
   // Last 5 history entries
   const recent = store.history.slice(0, 5).map(r => {
@@ -24,7 +35,7 @@ const items = computed(() => {
     return { label: r.ticker, value: regime, color: regimeColor(regime) }
   })
 
-  return [...base, ...recent]
+  return [...base, ...quotes, ...recent]
 })
 
 // Duplicate for seamless loop

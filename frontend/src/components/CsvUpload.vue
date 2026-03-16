@@ -7,7 +7,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   loading?: boolean
-  mode: 'main' | 'legacy'
+  mode: 'main' | 'legacy' | 'beta'
 }>()
 
 const emit = defineEmits<{
@@ -44,16 +44,22 @@ function upload() {
 
 const lakeLabel = computed(() => props.mode === 'main'
   ? 'Main Lake (whale_pool_lake.parquet)'
-  : 'Legacy Lake (whale_pool_lake_legacy.parquet)'
+  : props.mode === 'beta'
+    ? 'Beta Lake (whale_pool_lake_beta.parquet)'
+    : 'Legacy Lake (whale_pool_lake_legacy.parquet)'
 )
-const accentColor = computed(() => props.mode === 'main' ? 'border-accent-cyan/40' : 'border-purple-500/40')
+const accentColor = computed(() =>
+  props.mode === 'main' ? 'border-accent-cyan/40'
+  : props.mode === 'beta' ? 'border-orange-500/40'
+  : 'border-purple-500/40'
+)
 </script>
 
 <template>
   <div class="panel p-4 space-y-3">
     <div class="flex items-center justify-between">
       <h3 class="text-sm font-semibold text-gray-300 flex items-center gap-2">
-        <Upload class="w-4 h-4" :class="mode === 'main' ? 'text-accent-cyan' : 'text-purple-400'" />
+        <Upload class="w-4 h-4" :class="mode === 'main' ? 'text-accent-cyan' : mode === 'beta' ? 'text-orange-400' : 'text-purple-400'" />
         {{ t('upload.title') }} {{ lakeLabel }}
       </h3>
     </div>

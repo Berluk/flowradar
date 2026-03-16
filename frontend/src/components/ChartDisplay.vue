@@ -8,7 +8,7 @@ const { t } = useI18n()
 const props = defineProps<{
   chartUrl: string | null
   ticker?: string
-  mode?: 'main' | 'legacy'
+  mode?: 'main' | 'legacy' | 'beta'
   summaryJson?: string | null
 }>()
 

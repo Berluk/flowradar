@@ -8,7 +8,7 @@ import LiveTerminal from '../components/LiveTerminal.vue'
 import ChartDisplay from '../components/ChartDisplay.vue'
 import { RefreshCw, CheckCircle, FlaskConical, ShieldCheck, ShieldAlert, BarChart3, GitCompare, AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const store = useBetaStore()
 
 let _analysisTicker = ''
@@ -64,7 +64,7 @@ function runAnalysis(ticker: string, minDom: number) {
   compareData.value = null
   _analysisTicker = ticker
 
-  const url = `/api/analysis/beta/run?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}`
+  const url = `/api/analysis/beta/run?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}&lang=${locale.value}`
   const es = new EventSource(url)
 
   es.addEventListener('log', (e: MessageEvent) => {
@@ -327,38 +327,34 @@ onMounted(handleRefresh)
       >
         <div class="flex items-center gap-2">
           <GitCompare class="w-4 h-4 text-orange-400" />
-          <span class="text-sm font-semibold text-white">Beta vs Main — Noise Floor Diff</span>
-          <span v-if="compareLoading" class="text-xs text-gray-500 animate-pulse">computing…</span>
+          <span class="text-sm font-semibold text-white">{{ t('beta.compareTitle') }}</span>
+          <span v-if="compareLoading" class="text-xs text-gray-500 animate-pulse">{{ t('beta.compareComputing') }}</span>
           <span
             v-else-if="compareData && !compareData.error"
             class="text-xs px-2 py-0.5 rounded font-bold"
-            :class="compareData.affected
-              ? 'bg-orange-500/20 text-orange-400'
-              : 'bg-gray-500/20 text-gray-500'"
+            :class="compareData.affected ? 'bg-orange-500/20 text-orange-400' : 'bg-gray-500/20 text-gray-500'"
           >
-            {{ compareData.affected ? `${compareData.floor_ratio}x higher floor` : 'identical to Main' }}
+            {{ compareData.affected
+              ? t('beta.compareHigherFloor', { ratio: compareData.floor_ratio })
+              : t('beta.compareIdentical') }}
           </span>
         </div>
         <span class="text-xs text-gray-500">{{ compareExpanded ? '▲' : '▼' }}</span>
       </button>
 
       <div v-if="compareExpanded" class="px-5 pb-4 border-t border-white/5">
-        <!-- Empty / loading state -->
         <p v-if="!compareData && !compareLoading" class="text-xs text-gray-500 pt-3">
-          Run an analysis to see the Beta vs Main comparison.
+          {{ t('beta.compareEmpty') }}
         </p>
         <div v-else-if="compareLoading" class="pt-3 text-xs text-gray-500 animate-pulse">
-          Fetching comparison metrics from Yahoo Finance…
+          {{ t('beta.compareFetching') }}
         </div>
-
-        <!-- Error state -->
         <div v-else-if="compareData?.error" class="pt-3 text-xs text-red-400">
           ❌ {{ compareData.error }}
         </div>
 
-        <!-- Results -->
         <template v-else-if="compareData">
-          <!-- Impact banner -->
+          <!-- Impact banner — locale-aware reason -->
           <div
             class="mt-3 px-4 py-3 rounded-lg text-xs"
             :class="compareData.affected
@@ -368,50 +364,49 @@ onMounted(handleRefresh)
             <div class="flex items-start gap-2">
               <AlertTriangle v-if="compareData.affected" class="w-4 h-4 text-orange-400 flex-shrink-0 mt-0.5" />
               <CheckCircle2 v-else class="w-4 h-4 text-gray-500 flex-shrink-0 mt-0.5" />
-              <span>{{ compareData.reason }}</span>
+              <span>{{ locale === 'pl' && compareData.reason_pl ? compareData.reason_pl : compareData.reason }}</span>
             </div>
           </div>
 
           <!-- Key numbers grid -->
           <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="bg-white/5 rounded-lg p-3">
-              <div class="text-xs text-gray-500">ADV (real)</div>
+              <div class="text-xs text-gray-500">{{ t('beta.compareAdv') }}</div>
               <div class="text-sm font-mono font-bold text-white">
                 ${{ compareData.adv_usd >= 1e9 ? (compareData.adv_usd / 1e9).toFixed(1) + 'B' : (compareData.adv_usd / 1e6).toFixed(0) + 'M' }}
               </div>
             </div>
             <div class="bg-white/5 rounded-lg p-3">
-              <div class="text-xs text-gray-500">Main floor</div>
+              <div class="text-xs text-gray-500">{{ t('beta.compareMainFloor') }}</div>
               <div class="text-sm font-mono font-bold text-gray-400">
-                ${{ (compareData.main_floor / 1000).toFixed(0) }}k
+                ${{ compareData.main_floor >= 1_000_000 ? (compareData.main_floor / 1_000_000).toFixed(1) + 'M' : (compareData.main_floor / 1000).toFixed(0) + 'k' }}
               </div>
             </div>
             <div class="bg-white/5 rounded-lg p-3">
-              <div class="text-xs text-gray-500">Beta floor</div>
+              <div class="text-xs text-gray-500">{{ t('beta.compareBetaFloor') }}</div>
               <div class="text-sm font-mono font-bold" :class="compareData.affected ? 'text-orange-400' : 'text-gray-400'">
                 ${{ compareData.beta_floor >= 1_000_000 ? (compareData.beta_floor / 1_000_000).toFixed(1) + 'M' : (compareData.beta_floor / 1000).toFixed(0) + 'k' }}
               </div>
             </div>
             <div class="bg-white/5 rounded-lg p-3">
-              <div class="text-xs text-gray-500">CVD 20D diff</div>
+              <div class="text-xs text-gray-500">{{ t('beta.compareCvdDiff') }}</div>
               <div
                 class="text-sm font-mono font-bold"
                 :class="compareData.cvd_diff_pct === 0 ? 'text-gray-500' : Math.abs(compareData.cvd_diff_pct) > 5 ? 'text-orange-400' : 'text-yellow-400'"
               >
                 {{ compareData.cvd_diff_pct > 0 ? '+' : '' }}{{ compareData.cvd_diff_pct }}%
               </div>
-              <div class="text-xs text-gray-600 mt-0.5">Beta vs Main</div>
+              <div class="text-xs text-gray-600 mt-0.5">{{ t('beta.compareCvdDiffLabel') }}</div>
             </div>
           </div>
 
-          <!-- CVD comparison bar -->
+          <!-- CVD comparison bars -->
           <div v-if="compareData.affected" class="mt-3 space-y-2">
-            <div class="text-xs text-gray-500 mb-1">Intraday CVD 20D — what each engine sees:</div>
+            <div class="text-xs text-gray-500 mb-1">{{ t('beta.compareBarTitle') }}</div>
             <div class="flex items-center gap-3 text-xs font-mono">
               <span class="text-gray-400 w-12">Main</span>
               <div class="flex-1 bg-white/5 rounded h-5 overflow-hidden">
-                <div class="h-full bg-gray-500/50 flex items-center px-2 text-xs text-gray-300"
-                  :style="{ width: '100%' }">
+                <div class="h-full bg-gray-500/50 flex items-center px-2 text-xs text-gray-300" :style="{ width: '100%' }">
                   {{ compareData.cvd_20d_main >= 0 ? '+' : '' }}{{ Number(compareData.cvd_20d_main).toLocaleString() }} sh
                 </div>
               </div>
@@ -419,38 +414,35 @@ onMounted(handleRefresh)
             <div class="flex items-center gap-3 text-xs font-mono">
               <span class="text-orange-400 w-12">Beta</span>
               <div class="flex-1 bg-white/5 rounded h-5 overflow-hidden">
-                <div class="h-full bg-orange-500/40 flex items-center px-2 text-xs text-orange-200"
-                  :style="{ width: compareData.cvd_20d_main !== 0 ? Math.min(100, Math.abs(compareData.cvd_20d_beta / compareData.cvd_20d_main) * 100) + '%' : '100%' }">
+                <div
+                  class="h-full bg-orange-500/40 flex items-center px-2 text-xs text-orange-200"
+                  :style="{ width: compareData.cvd_20d_main !== 0 ? Math.min(100, Math.abs(compareData.cvd_20d_beta / compareData.cvd_20d_main) * 100) + '%' : '100%' }"
+                >
                   {{ compareData.cvd_20d_beta >= 0 ? '+' : '' }}{{ Number(compareData.cvd_20d_beta).toLocaleString() }} sh
                 </div>
               </div>
             </div>
-            <div class="text-xs text-gray-600 mt-1">
-              Beta widzi
-              <span class="font-mono" :class="compareData.cvd_diff_shares < 0 ? 'text-orange-400' : 'text-emerald-400'">
-                {{ Math.abs(Number(compareData.cvd_diff_shares)).toLocaleString() }} shares
-              </span>
-              <span v-if="compareData.cvd_diff_shares < 0" class="text-orange-300">
-                mniej niż Main — to jest szum odfiltrowany przez wyższy próg Beta.
-                Main liczył te transakcje jako sygnał instytucjonalny.
-              </span>
-              <span v-else class="text-emerald-300">
-                więcej niż Main.
-              </span>
+            <!-- Noise interpretation — locale-aware, full sentence from i18n -->
+            <div class="text-xs mt-1" :class="compareData.cvd_diff_shares < 0 ? 'text-orange-300' : 'text-emerald-300'">
+              {{
+                compareData.cvd_diff_shares < 0
+                  ? t('beta.noiseInterpLess', { shares: Math.abs(Number(compareData.cvd_diff_shares)).toLocaleString() })
+                  : t('beta.noiseInterpMore', { shares: Math.abs(Number(compareData.cvd_diff_shares)).toLocaleString() })
+              }}
             </div>
           </div>
 
           <!-- Per-session floor table -->
           <div class="mt-4 overflow-x-auto">
-            <div class="text-xs text-gray-500 mb-2">Per-session floor (last 10 sessions):</div>
+            <div class="text-xs text-gray-500 mb-2">{{ t('beta.compareSessionTable') }}</div>
             <table class="w-full text-xs font-mono">
               <thead>
                 <tr class="text-gray-600 border-b border-white/5">
-                  <th class="text-left py-1 pr-4">Date</th>
-                  <th class="text-right py-1 pr-4">Price</th>
-                  <th class="text-right py-1 pr-4">Main floor</th>
-                  <th class="text-right py-1 pr-4">Beta floor</th>
-                  <th class="text-right py-1">Ratio</th>
+                  <th class="text-left py-1 pr-4">{{ t('beta.compareColDate') }}</th>
+                  <th class="text-right py-1 pr-4">{{ t('beta.compareColPrice') }}</th>
+                  <th class="text-right py-1 pr-4">{{ t('beta.compareColMainFloor') }}</th>
+                  <th class="text-right py-1 pr-4">{{ t('beta.compareColBetaFloor') }}</th>
+                  <th class="text-right py-1">{{ t('beta.compareColRatio') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -462,7 +454,9 @@ onMounted(handleRefresh)
                 >
                   <td class="py-1 pr-4 text-gray-400">{{ row.date }}</td>
                   <td class="py-1 pr-4 text-right text-white">${{ row.price }}</td>
-                  <td class="py-1 pr-4 text-right text-gray-500">${{ (row.main_floor / 1000).toFixed(0) }}k</td>
+                  <td class="py-1 pr-4 text-right text-gray-500">
+                    ${{ row.main_floor >= 1_000_000 ? (row.main_floor / 1_000_000).toFixed(1) + 'M' : (row.main_floor / 1000).toFixed(0) + 'k' }}
+                  </td>
                   <td class="py-1 pr-4 text-right" :class="row.different ? 'text-orange-400 font-bold' : 'text-gray-500'">
                     ${{ row.beta_floor >= 1_000_000 ? (row.beta_floor / 1_000_000).toFixed(1) + 'M' : (row.beta_floor / 1000).toFixed(0) + 'k' }}
                   </td>

@@ -71,7 +71,14 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
             yield {"event": "log", "data": f"──── [{label}] Starting ingestion ────"}
             try:
                 async for line in service.run_lake_update_stream(csv_path):
-                    yield {"event": "log", "data": f"[{label}] {line}"}
+                    # Detect errors yielded as strings (caught inside run_lake_update_stream).
+                    # Without this check, "❌ ERROR: ..." lines would silently pass as log
+                    # events and any_error would stay False — hiding the failure entirely.
+                    if line.startswith("❌") or ("❌" in line and "ERROR" in line.upper()):
+                        any_error = True
+                        yield {"event": "error", "data": f"[{label}] {line}"}
+                    else:
+                        yield {"event": "log", "data": f"[{label}] {line}"}
             except Exception as exc:
                 yield {"event": "error", "data": f"[{label}] ❌ {exc}"}
                 any_error = True

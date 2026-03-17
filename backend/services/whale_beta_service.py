@@ -68,6 +68,7 @@ class _LiveStringIO(io.StringIO):
 async def run_analysis_stream(
     ticker: str,
     min_dom: float = 15.0,
+    lang: str = "en",
 ) -> AsyncGenerator[str, None]:
     """
     Runs analyze_quantamental_flow_beta() in a thread, streaming stdout via SSE.
@@ -75,6 +76,7 @@ async def run_analysis_stream(
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Minimum DP dominance threshold.
+        lang (str): Output language for interpretation lines — 'en' or 'pl'.
 
     Yields:
         str: Lines of stdout output from the beta analysis.
@@ -86,7 +88,7 @@ async def run_analysis_stream(
         live = _LiveStringIO(queue, loop)
         try:
             with redirect_stdout(live):
-                _whale_beta.analyze_quantamental_flow_beta(ticker.upper(), min_dom=min_dom)
+                _whale_beta.analyze_quantamental_flow_beta(ticker.upper(), min_dom=min_dom, lang=lang)
         except Exception as exc:
             loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
         finally:
@@ -315,13 +317,14 @@ async def compute_compare_metrics(ticker: str) -> dict:
             adv = (df["Price"] * df["Public_Total_Vol"]).rolling(20, min_periods=5).mean()
             last_adv = float(adv.iloc[-1]) if not adv.iloc[-1] != adv.iloc[-1] else 0.0
 
-            # Main floor: 0.05% ADV clipped hard at $500k
+            # Main floor: 0.05% ADV — matches whale_pool_feed.py exactly.
+            # BUG FIX: was clipped to $500k (old formula) → now $50M (current main engine).
             adv_floor_raw = adv * 0.0005
             adv_soft_cap = (adv * 0.05).clip(upper=50_000_000)
             main_floor_series = (
                 adv_floor_raw.clip(lower=25_000)
                 .where(adv_floor_raw <= adv_soft_cap, adv_soft_cap)
-                .clip(lower=25_000, upper=500_000)
+                .clip(lower=25_000, upper=50_000_000)
             )
             main_floor = float(main_floor_series.iloc[-1])
 
@@ -389,13 +392,54 @@ async def compute_compare_metrics(ticker: str) -> dict:
                     "different": bf > mf * 1.05,
                 })
 
-            reason = (
-                f"ADV ${last_adv/1e9:.1f}B — Beta floor ${beta_floor:,.0f} vs Main ${main_floor:,.0f} ({floor_ratio:.0f}x higher). "
-                f"Main counts noise as signal for this ticker."
-                if affected else
-                f"ADV ${last_adv/1e9:.2f}B — below $1B threshold. Both floors identical (${main_floor:,.0f}). "
-                f"Beta and Main produce same results for this ticker."
-            )
+            adv_label = f"${last_adv/1e9:.1f}B" if last_adv >= 1e9 else f"${last_adv/1e6:.0f}M"
+            if affected:
+                reason = (
+                    f"ADV {adv_label} — Beta floor ${beta_floor:,.0f} vs Main ${main_floor:,.0f} "
+                    f"({floor_ratio:.1f}x higher). "
+                    f"Main counts trades ${main_floor:,.0f}–${beta_floor:,.0f} as institutional signal. "
+                    f"Beta filters them as noise."
+                )
+                reason_pl = (
+                    f"ADV {adv_label} — próg Bety ${beta_floor:,.0f} vs Main ${main_floor:,.0f} "
+                    f"({floor_ratio:.1f}x wyższy). "
+                    f"Main traktuje transakcje ${main_floor:,.0f}–${beta_floor:,.0f} jako sygnał instytucjonalny. "
+                    f"Beta je odfiltruje jako szum."
+                )
+            else:
+                reason = (
+                    f"ADV {adv_label} — floors nearly identical "
+                    f"(Main ${main_floor:,.0f} / Beta ${beta_floor:,.0f}). "
+                    f"Both engines produce the same result for this ticker."
+                )
+                reason_pl = (
+                    f"ADV {adv_label} — progi prawie identyczne "
+                    f"(Main ${main_floor:,.0f} / Beta ${beta_floor:,.0f}). "
+                    f"Oba silniki dają ten sam wynik dla tej spółki."
+                )
+
+            # Interpretation of CVD diff sign (for both languages)
+            if cvd_diff_shares < 0:
+                noise_interp_en = (
+                    f"Beta sees {abs(int(cvd_diff_shares)):,} shares less than Main — "
+                    f"filtered-out noise was net-buying. Main counted it as accumulation."
+                )
+                noise_interp_pl = (
+                    f"Beta widzi {abs(int(cvd_diff_shares)):,} shares mniej niż Main — "
+                    f"odfiltrowany szum był net-kupujący. Main liczył to jako akumulację."
+                )
+            elif cvd_diff_shares > 0:
+                noise_interp_en = (
+                    f"Beta sees {abs(int(cvd_diff_shares)):,} shares more than Main — "
+                    f"filtered-out noise was net-selling. Main counted it as distribution."
+                )
+                noise_interp_pl = (
+                    f"Beta widzi {abs(int(cvd_diff_shares)):,} shares więcej niż Main — "
+                    f"odfiltrowany szum był net-sprzedażowy. Main liczył to jako dystrybucję."
+                )
+            else:
+                noise_interp_en = "No CVD difference — both engines produce identical results."
+                noise_interp_pl = "Brak różnicy CVD — oba silniki dają identyczne wyniki."
 
             return {
                 "ticker": ticker,
@@ -406,6 +450,9 @@ async def compute_compare_metrics(ticker: str) -> dict:
                 "floor_ratio": round(floor_ratio, 1),
                 "affected": affected,
                 "reason": reason,
+                "reason_pl": reason_pl,
+                "noise_interp_en": noise_interp_en,
+                "noise_interp_pl": noise_interp_pl,
                 "cvd_20d_main": round(main_total, 0),
                 "cvd_20d_beta": round(beta_total, 0),
                 "cvd_diff_shares": round(cvd_diff_shares, 0),

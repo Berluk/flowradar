@@ -34,6 +34,7 @@ router = APIRouter(prefix="/api/analysis/beta", tags=["analysis-beta"])
 async def _stream_beta_analysis(
     ticker: str,
     min_dom: float,
+    lang: str,
     db: Session,
 ) -> AsyncGenerator[dict, None]:
     """
@@ -42,6 +43,7 @@ async def _stream_beta_analysis(
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Dominance threshold.
+        lang (str): Output language for interpretation lines ('en' or 'pl').
         db (Session): SQLAlchemy session.
 
     Yields:
@@ -60,7 +62,7 @@ async def _stream_beta_analysis(
 
     error_occurred = False
     try:
-        async for line in whale_beta_service.run_analysis_stream(ticker, min_dom=min_dom):
+        async for line in whale_beta_service.run_analysis_stream(ticker, min_dom=min_dom, lang=lang):
             yield {"event": "log", "data": line}
     except Exception as exc:
         yield {"event": "error", "data": str(exc)}
@@ -93,6 +95,7 @@ async def _stream_beta_analysis(
 async def run_beta_analysis(
     ticker: str = Query(..., description="Stock ticker symbol, e.g. NVDA"),
     min_dom: float = Query(15.0, ge=0.0, le=100.0, description="Min DP dominance % threshold"),
+    lang: str = Query("en", description="Output language for interpretation lines ('en' or 'pl')"),
     db: Session = Depends(get_db),
 ) -> EventSourceResponse:
     """
@@ -102,7 +105,7 @@ async def run_beta_analysis(
     and data quality audit JSON.
     """
     return EventSourceResponse(
-        _stream_beta_analysis(ticker, min_dom, db=db)
+        _stream_beta_analysis(ticker, min_dom, lang=lang, db=db)
     )
 
 

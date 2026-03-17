@@ -2,9 +2,12 @@
 whale_pool_feed_beta.py — Institutional Dark Pool Flow Tracker [BETA]
 
 BETA vs MAIN differences:
-    1. ADV-based noise floor: hard clip(upper=500_000) replaced with log-scaled cap
-       (0.05% ADV, soft-capped at 5% ADV, absolute max $50M).
-       Audit result: SPY/NVDA/TSLA were losing 96-98% signal resolution with old clip.
+    1. ADV-based noise floor: 0.10% ADV (2× stricter than Main's 0.05% ADV).
+       Main was upgraded from hard clip(upper=500_000) to 0.05% ADV (Gemini audit 2026-03).
+       Beta was left at the same 0.05% rate, breaking the invariant that Beta should
+       always filter MORE noise than Main. Fixed: Beta now uses 0.10% ADV floor.
+       This guarantees: Beta_Intraday_CVD is always a SUBSET of Main_Intraday_CVD,
+       so Beta_CVD_20D ≤ Main_CVD_20D in filtered volume terms.
 
     2. audit_data_quality(): new function wired into the analysis pipeline.
        Detects null rates, session gaps > 3 business days, price outliers > 4σ.
@@ -80,33 +83,56 @@ INTRADAY_MIN_USD = 150_000
 
 
 # ---------------------------------------------------------------------------
-# BETA IMPROVEMENT 1 — ADV-BASED NOISE FLOOR (fixed log-scaled cap)
+# BETA IMPROVEMENT 1 — ADV-BASED NOISE FLOOR (stricter than Main)
 # ---------------------------------------------------------------------------
+
+# ADV multipliers — Beta must always be strictly > Main's multiplier so that
+# Beta's filtered Intraday CVD is a SUBSET of Main's (invariant: Beta ≤ Main).
+# Main uses ADV_FLOOR_PCT = 0.0005 (0.05% ADV).
+# Beta uses ADV_FLOOR_PCT = 0.0010 (0.10% ADV) — 2× stricter.
+#
+# Effect by market-cap tier (Beta floor vs Main floor):
+#   Small-cap  ($5M ADV):    Beta=$5k  → hard floor $25k  |  Main=$2.5k → hard floor $25k  (same floor)
+#   Mid-cap    ($50M ADV):   Beta=$50k                     |  Main=$25k
+#   Large-cap  ($500M ADV):  Beta=$500k                    |  Main=$250k
+#   Mega-cap   ($5B ADV):    Beta=$5M                      |  Main=$2.5M
+#   SPY/NVDA   ($35B+ ADV):  Beta=$35M                     |  Main=$17.5M
+#
+# The higher Beta floor means Beta includes FEWER (and only larger) tier buckets
+# than Main, ensuring the invariant: Beta_CVD_Intraday is a subset of Main's.
+_BETA_ADV_FLOOR_PCT = 0.0010   # 0.10% ADV — Beta's stricter floor
+_BETA_ADV_SOFT_CAP_PCT = 0.05  # 5% ADV cap (same as Main, prevents runaway floors)
+_BETA_ADV_HARD_MAX = 50_000_000  # $50M absolute max (same as Main)
+_BETA_ADV_HARD_MIN = 25_000      # $25k absolute min (same as Main)
+
 
 def _compute_adv_noise_floor(adv_usd_series: pd.Series) -> pd.Series:
     """
     Computes the per-session dynamic noise floor from rolling ADV (USD).
 
-    Formula: floor = 0.05% of ADV, soft-capped at 5% of ADV, hard max $50M.
+    Beta formula: floor = 0.10% of ADV (2× stricter than Main's 0.05%).
+    Soft-capped at 5% of ADV, hard max $50M, hard min $25k.
 
-    This replaces the old clip(upper=500_000) which was destroying signal
-    resolution for mega-caps:
-        SPY  ADV ~$58B  → old floor $500k (98.3% resolution lost)
-        NVDA ADV ~$35B  → old floor $500k (97.1% resolution lost)
-        TSLA ADV ~$24B  → old floor $500k (96.0% resolution lost)
+    Why 2× Main:
+        Main was upgraded (Gemini audit 2026-03) from hard $500k to 0.05% ADV.
+        Beta must remain STRICTLY STRICTER than Main so the invariant holds:
+            Beta_Intraday_CVD_20D ≤ Main_Intraday_CVD_20D (in terms of included volume)
+        At 0.05% both engines compute the same floor → invariant breaks → Beta
+        can show MORE than Main when noise sessions have negative CVD and get
+        excluded by Main's floor but not Beta's (since they're equal).
 
     Args:
         adv_usd_series (pd.Series): Rolling 20D average daily value traded (USD).
 
     Returns:
-        pd.Series: Per-session noise floor in USD.
+        pd.Series: Per-session noise floor in USD (always >= Main's floor for same ADV).
     """
-    adv_floor_raw = adv_usd_series * 0.0005
-    adv_soft_cap = (adv_usd_series * 0.05).clip(upper=50_000_000)
+    adv_floor_raw = adv_usd_series * _BETA_ADV_FLOOR_PCT
+    adv_soft_cap = (adv_usd_series * _BETA_ADV_SOFT_CAP_PCT).clip(upper=_BETA_ADV_HARD_MAX)
     return (
-        adv_floor_raw.clip(lower=25_000)
+        adv_floor_raw.clip(lower=_BETA_ADV_HARD_MIN)
         .where(adv_floor_raw <= adv_soft_cap, adv_soft_cap)
-        .clip(lower=25_000, upper=50_000_000)
+        .clip(lower=_BETA_ADV_HARD_MIN, upper=_BETA_ADV_HARD_MAX)
     )
 
 
@@ -754,20 +780,23 @@ def apply_institutional_regimes(df: pd.DataFrame, min_dom: float = 15.0) -> pd.D
 # MAIN BETA ANALYSIS PIPELINE
 # ---------------------------------------------------------------------------
 
-def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0) -> None:
+def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0, lang: str = "en") -> None:
     """
     Full BETA analysis pipeline: load lake → merge market context → compute
     metrics (with improved ADV floor) → audit data quality → classify regimes
     → print tear sheet → save chart to charts_whale_beta/.
 
     Key differences vs main:
-        - ADV noise floor: log-scaled (no hard $500k cap)
+        - ADV noise floor: 0.10% ADV (2× stricter than Main's 0.05%)
+        - Detailed floor comparison printed: Beta floor vs Main floor + ratio
         - Data quality audit printed inline
         - Chart saved to charts_whale_beta/ with [BETA] watermark
+        - Interpretation lines translated when lang='pl'
 
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Minimum DP dominance % threshold.
+        lang (str): Output language for interpretation/narrative lines ('en' or 'pl').
     """
     print(f"\n🔬 [BETA] WHALE FLOW ANALYSIS: {ticker}  (Dominance threshold: {min_dom}%)")
     print("-" * 110)
@@ -795,9 +824,18 @@ def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0) -> None:
     df["DP_Dominance_Pct"] = (df["DP_Total_Vol_Raw"] / df["Public_Total_Vol"]) * 100
     df["Price_vs_EMA200"]  = (df["Price"] - df["EMA200"]) / df["EMA200"]
 
-    # BETA FIX: log-scaled ADV noise floor (no hard $500k cap)
+    # BETA: ADV noise floor — 0.10% ADV (2× stricter than Main's 0.05%)
     adv_usd = (df["Price"] * df["Public_Total_Vol"]).rolling(window=20, min_periods=5).mean()
     df["Dynamic_Noise_Floor_USD"] = _compute_adv_noise_floor(adv_usd)
+
+    # Main floor series — 0.05% ADV (for comparison in tear sheet)
+    _adv_raw_main = adv_usd * 0.0005
+    _adv_cap_main = (adv_usd * 0.05).clip(upper=50_000_000)
+    _main_floor_series = (
+        _adv_raw_main.clip(lower=25_000)
+        .where(_adv_raw_main <= _adv_cap_main, _adv_cap_main)
+        .clip(lower=25_000, upper=50_000_000)
+    )
 
     # Tier-filtered intraday CVD
     df["DP_CVD_Intraday"] = 0.0
@@ -874,21 +912,54 @@ def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0) -> None:
     print(f"🔹 Passive vol (20D):     {passive_vol_20d:,.0f}")
     print(f"🔹 Whale trades (20D):    {whale_trades_20d:,.0f} blocks >= $5M")
     print(f"🔹 Avg DP dominance:      {avg_dom_20d:.1f}% (20D)  |  {current_dom_5d:.1f}% (5D rolling)")
-    print(f"🔹 [BETA] Noise floor:    ${noise_floor_now:,.0f}  (log-scaled ADV, no $500k cap)")
+
+    # --- Detailed Beta vs Main floor comparison ---
+    main_floor_now = float(_main_floor_series.iloc[-1])
+    adv_now        = float(adv_usd.iloc[-1]) if not pd.isna(adv_usd.iloc[-1]) else 0.0
+    floor_ratio    = noise_floor_now / max(main_floor_now, 1)
+    adv_label      = f"${adv_now/1e9:.1f}B" if adv_now >= 1e9 else f"${adv_now/1e6:.0f}M"
+
+    print(f"🔹 [BETA] Noise floor:    Beta=${noise_floor_now:,.0f}  vs  Main=${main_floor_now:,.0f}  ({floor_ratio:.1f}x stricter)  |  ADV={adv_label}")
+    if floor_ratio > 1.05:
+        if lang == "pl":
+            print(f"   ↳ Main traktuje transakcje ${main_floor_now:,.0f}–${noise_floor_now:,.0f} jako sygnał instytucjonalny. Beta je odfiltruje jako szum.")
+        else:
+            print(f"   ↳ Main counts trades ${main_floor_now:,.0f}–${noise_floor_now:,.0f} as institutional signal. Beta filters them as noise.")
+    else:
+        if lang == "pl":
+            print(f"   ↳ Progi prawie identyczne — Beta i Main dają ten sam wynik Intraday CVD dla tej spółki.")
+        else:
+            print(f"   ↳ Floors nearly identical — Beta and Main produce the same Intraday CVD for this ticker.")
+
     print(f"🔹 Dynamic calibration:   OB={ob_threshold_now:+.1%}  OS={os_threshold_now:+.1%} from EMA200")
 
-    # Divergence detection
+    # --- Divergence / signal interpretation (translated) ---
     print()
     if price_change_20d < -1.0 and cvd_sum_20d > 0 and structural_cvd_20d > 0:
-        print("⚠️  BULLISH DIVERGENCE: Price falling while DP shows sustained institutional accumulation.")
+        if lang == "pl":
+            print("⚠️  BYCZA DYWERGENCJA: Cena spada, a DP pokazuje trwałą akumulację instytucjonalną.")
+        else:
+            print("⚠️  BULLISH DIVERGENCE: Price falling while DP shows sustained institutional accumulation.")
     elif price_change_20d > 1.0 and cvd_sum_20d < 0 and structural_cvd_20d < 0:
-        print("⚠️  BEARISH DIVERGENCE: Price rising while DP shows sustained institutional distribution.")
+        if lang == "pl":
+            print("⚠️  NIEDŹWIEDZIA DYWERGENCJA: Cena rośnie, a DP pokazuje trwałą dystrybucję instytucjonalną.")
+        else:
+            print("⚠️  BEARISH DIVERGENCE: Price rising while DP shows sustained institutional distribution.")
     elif price_change_20d < -1.0 and cvd_sum_20d < 0:
-        print("✅  CONFIRMED SELL PRESSURE: Price decline backed by institutional distribution.")
+        if lang == "pl":
+            print("✅  POTWIERDZONA PRESJA SPRZEDAŻY: Spadek ceny potwierdzony dystrybucją instytucjonalną.")
+        else:
+            print("✅  CONFIRMED SELL PRESSURE: Price decline backed by institutional distribution.")
     elif price_change_20d > 1.0 and cvd_sum_20d > 0:
-        print("✅  CONFIRMED BUY PRESSURE: Price rise backed by institutional accumulation.")
+        if lang == "pl":
+            print("✅  POTWIERDZONA PRESJA KUPNA: Wzrost ceny potwierdzony akumulacją instytucjonalną.")
+        else:
+            print("✅  CONFIRMED BUY PRESSURE: Price rise backed by institutional accumulation.")
     else:
-        print("➖  NO STRONG SIGNAL: Price and DP flows are not confirming each other.")
+        if lang == "pl":
+            print("➖  BRAK SILNEGO SYGNAŁU: Cena i przepływy DP nie potwierdzają się wzajemnie.")
+        else:
+            print("➖  NO STRONG SIGNAL: Price and DP flows are not confirming each other.")
 
     # BETA: Data Quality Audit section
     print()

@@ -2,12 +2,13 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search, SlidersHorizontal } from 'lucide-vue-next'
+import { searchTickers, resolveToTicker } from '../data/tickers'
 
 const { t } = useI18n()
 
 const props = defineProps<{
   loading: boolean
-  mode: 'main' | 'legacy'
+  mode: 'main' | 'legacy' | 'beta'
 }>()
 
 const emit = defineEmits<{
@@ -19,31 +20,7 @@ const minDom = ref(15.0)
 const showSuggestions = ref(false)
 const highlightedIdx = ref(-1)
 
-// Popular tickers with sector info
-const POPULAR = [
-  { sym: 'NVDA',  sector: 'Semi',      emoji: '🟢' },
-  { sym: 'AAPL',  sector: 'Tech',      emoji: '🍎' },
-  { sym: 'MSFT',  sector: 'Tech',      emoji: '💙' },
-  { sym: 'TSLA',  sector: 'EV',        emoji: '⚡' },
-  { sym: 'SPY',   sector: 'ETF',       emoji: '📈' },
-  { sym: 'QQQ',   sector: 'ETF',       emoji: '📊' },
-  { sym: 'META',  sector: 'Social',    emoji: '👁' },
-  { sym: 'AMZN',  sector: 'Consumer',  emoji: '📦' },
-  { sym: 'GOOGL', sector: 'Tech',      emoji: '🔍' },
-  { sym: 'AMD',   sector: 'Semi',      emoji: '🔴' },
-  { sym: 'PLTR',  sector: 'AI/Data',   emoji: '🛡' },
-  { sym: 'COIN',  sector: 'Crypto',    emoji: '🪙' },
-  { sym: 'SMCI',  sector: 'Semi',      emoji: '🖥' },
-  { sym: 'MSTR',  sector: 'Crypto',    emoji: '₿' },
-  { sym: 'NOW',   sector: 'SaaS',      emoji: '☁️' },
-  { sym: 'GS',    sector: 'Finance',   emoji: '🏦' },
-]
-
-const suggestions = computed(() => {
-  const q = ticker.value.trim().toUpperCase()
-  if (!q) return POPULAR.slice(0, 8)
-  return POPULAR.filter(s => s.sym.startsWith(q)).slice(0, 6)
-})
+const suggestions = computed(() => searchTickers(ticker.value, 8))
 
 // Reset highlight when list changes
 watch(suggestions, () => { highlightedIdx.value = -1 })
@@ -71,8 +48,8 @@ function onKeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { openDropdown(); e.preventDefault() }
     if (e.key === 'Enter') {
       e.preventDefault()
-      const tickerVal = ticker.value.trim().toUpperCase()
-      if (tickerVal) emit('run', tickerVal, minDom.value)
+      const resolved = resolveToTicker(ticker.value)
+      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value) }
     }
     return
   }
@@ -88,10 +65,9 @@ function onKeydown(e: KeyboardEvent) {
     if (highlightedIdx.value >= 0) {
       pickSuggestion(suggestions.value[highlightedIdx.value].sym)
     } else {
-      // Enter bez wyboru z listy — zamknij dropdown i uruchom od razu
       showSuggestions.value = false
-      const tickerVal = ticker.value.trim().toUpperCase()
-      if (tickerVal) emit('run', tickerVal, minDom.value)
+      const resolved = resolveToTicker(ticker.value)
+      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value) }
     }
   } else if (e.key === 'Escape') {
     showSuggestions.value = false
@@ -100,10 +76,13 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const isMain = computed(() => props.mode === 'main')
-const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : 'text-purple-400')
+const isBeta = computed(() => props.mode === 'beta')
+const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : isBeta.value ? 'text-orange-400' : 'text-purple-400')
 const btnClass = computed(() => isMain.value
   ? 'btn-primary'
-  : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-purple-600 text-white hover:bg-purple-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
+  : isBeta.value
+    ? 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-orange-600 text-white hover:bg-orange-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
+    : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-purple-600 text-white hover:bg-purple-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
 )
 
 function onBlur() {
@@ -111,10 +90,11 @@ function onBlur() {
 }
 
 function submit() {
-  const tickerVal = ticker.value.trim().toUpperCase()
-  if (!tickerVal) return
+  const resolved = resolveToTicker(ticker.value)
+  if (!resolved) return
+  ticker.value = resolved
   showSuggestions.value = false
-  emit('run', tickerVal, minDom.value)
+  emit('run', resolved, minDom.value)
 }
 </script>
 
@@ -145,7 +125,7 @@ function submit() {
             type="text"
             class="input-field uppercase"
             :placeholder="t('analysis.tickerPlaceholder')"
-            maxlength="8"
+            maxlength="40"
             autocomplete="off"
             @click="toggleDropdown"
             @blur="onBlur"
@@ -166,9 +146,10 @@ function submit() {
               @mousemove="highlightedIdx = i"
             >
               <span class="text-base leading-none">{{ s.emoji }}</span>
-              <span class="font-mono font-bold text-white text-sm w-14">{{ s.sym }}</span>
-              <span class="text-xs text-gray-500">{{ s.sector }}</span>
-              <span v-if="i === highlightedIdx" class="ml-auto text-xs text-gray-600 font-mono">↵</span>
+              <span class="font-mono font-bold text-white text-sm w-14 shrink-0">{{ s.sym }}</span>
+              <span class="text-xs text-gray-400 flex-1 truncate">{{ s.name }}</span>
+              <span class="text-xs text-gray-600 shrink-0">{{ s.sector }}</span>
+              <span v-if="i === highlightedIdx" class="ml-2 text-xs text-gray-600 font-mono shrink-0">↵</span>
             </button>
           </div>
         </div>

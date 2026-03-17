@@ -58,8 +58,8 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
           <p class="font-semibold text-white">{{ t('Quick Start', 'Szybki Start') }}</p>
           <p class="text-gray-400">
             {{ t(
-              '1 · Upload today\'s CSV (Unusual Whales EOD report) → 2 · Enter ticker → 3 · Read the terminal output and chart',
-              '1 · Wgraj dzisiejszy CSV (raport EOD z Unusual Whales) → 2 · Wpisz ticker → 3 · Odczytaj output terminala i wykres'
+              '1 · Upload today\'s CSV (dark pool EOD report) → 2 · Enter ticker → 3 · Read the terminal output and chart',
+              '1 · Wgraj dzisiejszy CSV (raport EOD dark pool) → 2 · Wpisz ticker → 3 · Odczytaj output terminala i wykres'
             ) }}
           </p>
           <p class="text-gray-500 text-xs mt-2">
@@ -90,8 +90,8 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
             <p class="font-semibold text-white text-sm">{{ t('Upload CSV', 'Wgraj CSV') }}</p>
             <p class="text-xs text-gray-500">
               {{ t(
-                'Daily EOD dark pool report from Unusual Whales. One file = one trading day for all tickers.',
-                'Dzienny raport EOD dark pool z Unusual Whales. Jeden plik = jeden dzień handlowy dla wszystkich tickerów.'
+                'Daily EOD dark pool report. One file = one trading day for all tickers.',
+                'Dzienny raport EOD dark pool. Jeden plik = jeden dzień handlowy dla wszystkich tickerów.'
               ) }}
             </p>
             <div class="mt-2 px-2 py-1 bg-black/30 rounded font-mono text-xs text-gray-400">dp-eod-report-YYYY-MM-DD.csv</div>

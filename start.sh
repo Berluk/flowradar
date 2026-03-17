@@ -24,18 +24,36 @@ nohup bash -c "cd '$REPO/frontend' && npm run dev" \
 echo $! > "$PID_DIR/frontend.pid"
 
 # ── Czekaj na startup ─────────────────────────────────────────
-printf "  Waiting for servers"
-for i in $(seq 1 12); do
+# Wait for Vite (port bind is enough — it serves quickly)
+printf "  Waiting for frontend"
+for i in $(seq 1 20); do
+    sleep 0.3
+    printf "."
+    if lsof -ti:5173 >/dev/null 2>&1; then break; fi
+done
+echo ""
+
+# Wait until /api/health returns 200.
+# Checking the port alone is NOT enough — with --reload, the uvicorn reloader
+# binds port 8000 before the worker subprocess finishes importing the app
+# (matplotlib, yfinance, polars…). Opening the browser too early sends
+# /api/lake/status while the worker is still loading → Vite proxy gets a
+# connection error and returns 500.
+printf "  Waiting for backend "
+BACKEND_READY=0
+for i in $(seq 1 30); do
     sleep 0.5
     printf "."
-    if lsof -ti:8000 >/dev/null 2>&1 && lsof -ti:5173 >/dev/null 2>&1; then
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/api/health 2>/dev/null)
+    if [ "$HTTP_CODE" = "200" ]; then
+        BACKEND_READY=1
         break
     fi
 done
 echo ""
 
 # ── Status ────────────────────────────────────────────────────
-if lsof -ti:8000 >/dev/null 2>&1 && lsof -ti:5173 >/dev/null 2>&1; then
+if [ "$BACKEND_READY" = "1" ] && lsof -ti:5173 >/dev/null 2>&1; then
     echo ""
     echo "✅ WhalePool is running:"
     echo "   Backend  → http://localhost:8000/api/health"
@@ -46,7 +64,6 @@ if lsof -ti:8000 >/dev/null 2>&1 && lsof -ti:5173 >/dev/null 2>&1; then
     echo "   Zatrzymaj:     ./stop.sh  lub  make stop"
     echo ""
     echo "🌐 Otwieram przeglądarkę..."
-    sleep 1
     open "http://localhost:5173"
 else
     echo ""

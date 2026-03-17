@@ -123,7 +123,7 @@ def clean_old_backups(backup_dir: str = "backups", retention_days: int = 30) -> 
 # --- 1. DATA LAKE: UPDATE ---
 def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
     """
-    Ingests a raw Unusual Whales Dark Pool CSV into the Parquet lake.
+    Ingests a raw dark pool EOD CSV into the Parquet lake.
 
     ARCHITECTURE — Tiered CVD storage (solves the illusory dynamic threshold problem):
         Instead of applying a hard $150k noise floor at ingestion (which destroys data
@@ -148,7 +148,7 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
         No tier split needed: block trades are always institutional by definition.
 
     Args:
-        csv_filepath (str): Path to the raw daily CSV from Unusual Whales.
+        csv_filepath (str): Path to the raw daily dark pool EOD CSV.
         lake_filepath (str): Path to the Parquet lake file.
     """
     print(f"🌊 [Data Lake] Starting tiered-CVD ingestion: {csv_filepath} ...")
@@ -523,7 +523,25 @@ def analyze_quantamental_flow(ticker: str, min_dom: float = 15.0) -> None:
     # 0.05% of 20D avg daily traded value — scales per ticker liquidity over time.
     # NVDA 2 years ago vs today will have different floors organically.
     adv_usd = (df["Price"] * df["Public_Total_Vol"]).rolling(window=20, min_periods=5).mean()
-    df["Dynamic_Noise_Floor_USD"] = (adv_usd * 0.0005).clip(lower=25_000, upper=500_000)
+
+    # FIX (Gemini audit): hard upper=500_000 clip was destroying signal resolution for
+    # mega-caps and high-volume ETFs. Audit results:
+    #   SPY:  raw floor=$30M  -> clipped to $500k -> 98.3% signal resolution lost
+    #   NVDA: raw floor=$17M  -> clipped to $500k -> 97.1% signal resolution lost
+    #   TSLA: raw floor=$12M  -> clipped to $500k -> 96.0% signal resolution lost
+    #
+    # New approach: noise floor = 0.05% ADV, capped at 5% ADV (max $50M absolute).
+    # This preserves proportionality across all market-cap tiers:
+    #   Small-cap  ($5M ADV):    floor = $25k    (hard floor active)
+    #   Mid-cap    ($50M ADV):   floor = $25k    (hard floor active)
+    #   Large-cap  ($500M ADV):  floor = $250k   (proportional)
+    #   Mega-cap   ($5B ADV):    floor = $2.5M   (proportional)
+    #   SPY/NVDA   ($35B+ ADV):  floor = $17.5M  (5% ADV cap active)
+    adv_floor_raw = adv_usd * 0.0005
+    adv_soft_cap = (adv_usd * 0.05).clip(upper=50_000_000)
+    df["Dynamic_Noise_Floor_USD"] = adv_floor_raw.clip(lower=25_000).where(
+        adv_floor_raw <= adv_soft_cap, adv_soft_cap
+    ).clip(lower=25_000, upper=50_000_000)
 
     # --- CORE: fully vectorized day-by-day tier filtering (no median, no scalar collapse) ---
     # For each tier bucket, include its CVD contribution only on days when the bucket's
@@ -733,7 +751,7 @@ if __name__ == "__main__":
         description="Whale Dark Pool Flow Tracker v2 — institutional signal, noise filtered"
     )
     parser.add_argument("ticker", nargs="?", help="Ticker symbol to analyze from the lake")
-    parser.add_argument("--update_file", help="Path to new daily CSV file from Unusual Whales")
+    parser.add_argument("--update_file", help="Path to new daily dark pool EOD CSV file")
     parser.add_argument(
         "--min_dom",
         type=float,

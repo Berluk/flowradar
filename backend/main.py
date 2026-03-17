@@ -1,5 +1,5 @@
 """
-main.py — FastAPI application entry point for FINRA Whale Pool Dashboard backend.
+main.py — FastAPI application entry point for FlowRadar backend.
 
 Serves:
   - REST API for analysis, lake management and history
@@ -7,14 +7,13 @@ Serves:
   - SSE streams for real-time terminal output
 
 Run with:
-    cd /Users/lukasz/finra
+    cd /Users/lukasz/flowradar
     uvicorn backend.main:app --reload --port 8000
 """
 
 from __future__ import annotations
 
 import os
-import sys
 
 from dotenv import load_dotenv
 
@@ -33,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.db.database import init_db
-from backend.routers import analysis, lake, history
+from backend.routers import analysis, lake, history, analysis_beta, lake_beta, market_quotes, ai_analysis
 
 
 @asynccontextmanager
@@ -44,7 +43,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="FINRA Whale Pool Dashboard API",
+    title="FlowRadar API",
     description="Backend for institutional dark pool flow analysis.",
     version="1.0.0",
     lifespan=lifespan,
@@ -63,16 +62,23 @@ app.add_middleware(
 # Mount generated chart directories as static file servers
 _charts_main = os.path.join(_REPO_ROOT, "charts_whale")
 _charts_legacy = os.path.join(_REPO_ROOT, "charts_whale_legacy")
+_charts_beta = os.path.join(_REPO_ROOT, "charts_whale_beta")
 os.makedirs(_charts_main, exist_ok=True)
 os.makedirs(_charts_legacy, exist_ok=True)
+os.makedirs(_charts_beta, exist_ok=True)
 
 app.mount("/api/charts/main", StaticFiles(directory=_charts_main), name="charts_main")
 app.mount("/api/charts/legacy", StaticFiles(directory=_charts_legacy), name="charts_legacy")
+app.mount("/api/charts/beta", StaticFiles(directory=_charts_beta), name="charts_beta")
 
 # Include routers
 app.include_router(analysis.router)
 app.include_router(lake.router)
 app.include_router(history.router)
+app.include_router(analysis_beta.router)
+app.include_router(lake_beta.router)
+app.include_router(market_quotes.router)
+app.include_router(ai_analysis.router)
 
 
 

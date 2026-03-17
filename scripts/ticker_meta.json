@@ -1,0 +1,2234 @@
+[
+  {
+    "sym": "AAPL",
+    "name": "Apple Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "ABEV",
+    "name": "Ambev S.A.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "ACHR",
+    "name": "Archer Aviation Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "ACWV",
+    "name": "iShares MSCI Global Min Vol Factor ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ADM",
+    "name": "Archer-Daniels-Midland Company",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "ADP",
+    "name": "Automatic Data Processing, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "AES",
+    "name": "The AES Corporation",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "AKAM",
+    "name": "Akamai Technologies, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "ALAB",
+    "name": "Astera Labs, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "ALB",
+    "name": "Albemarle Corporation",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "AMBA",
+    "name": "Ambarella, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "AMCR",
+    "name": "Amcor plc",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "AMD",
+    "name": "Advanced Micro Devices, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "AMR",
+    "name": "Alpha Metallurgical Resources, Inc.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "AMTM",
+    "name": "Amentum Holdings, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "AMZN",
+    "name": "Amazon.com, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "AN",
+    "name": "AutoNation, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "APAM",
+    "name": "Artisan Partners Asset Management Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "APGE",
+    "name": "Apogee Therapeutics, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "APUE",
+    "name": "ActivePassive U.S. Equity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ARCC",
+    "name": "Ares Capital Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "ARES",
+    "name": "Ares Management Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "ARGT",
+    "name": "Global X MSCI Argentina ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ARGX",
+    "name": "argenx SE",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "ARMK",
+    "name": "Aramark",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "ARTY",
+    "name": "iShares Future AI & Tech ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ASH",
+    "name": "Ashland Inc.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "ATI",
+    "name": "ATI Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "ATR",
+    "name": "AptarGroup, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "AVAV",
+    "name": "AeroVironment, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "AVIG",
+    "name": "Avantis Core Fixed Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "AVSC",
+    "name": "Avantis US Small Cap Equity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "AVY",
+    "name": "Avery Dennison Corporation",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "AWK",
+    "name": "American Water Works Company, Inc.",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "AXTA",
+    "name": "Axalta Coating Systems Ltd.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "AXTI",
+    "name": "AXT, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "BAC",
+    "name": "Bank of America Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "BAH",
+    "name": "Booz Allen Hamilton Holding Corporation",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "BB",
+    "name": "BlackBerry Limited",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "BCRX",
+    "name": "BioCryst Pharmaceuticals, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "BEAM",
+    "name": "Beam Therapeutics Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "BEP",
+    "name": "Brookfield Renewable Partners L.P.",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "BIPC",
+    "name": "Brookfield Infrastructure Corporation",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "BITU",
+    "name": "Proshares Ultra Bitcoin ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "BJ",
+    "name": "BJ's Wholesale Club Holdings, Inc.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "BKDV",
+    "name": "BNY Mellon Dynamic Value ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "BLD",
+    "name": "TopBuild Corp.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "BORR",
+    "name": "Borr Drilling Limited",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "BOX",
+    "name": "Box, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "BPRE",
+    "name": "Bluerock Private Real Estate Fund",
+    "sector": "Custom",
+    "emoji": "⭐"
+  },
+  {
+    "sym": "BROS",
+    "name": "Dutch Bros Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "BWA",
+    "name": "BorgWarner Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "C",
+    "name": "Citigroup Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "CALX",
+    "name": "Calix, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "CAPR",
+    "name": "Capricor Therapeutics, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "CATY",
+    "name": "Cathay General Bancorp",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "CBOE",
+    "name": "Cboe Global Markets, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "CDP",
+    "name": "COPT Defense Properties",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "CGCV",
+    "name": "Capital Group Conservative Equity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "CGDG",
+    "name": "Capital Group Dividend Growers ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "CGON",
+    "name": "CG Oncology, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "CHD",
+    "name": "Church & Dwight Co., Inc.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "CHTR",
+    "name": "Charter Communications, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "CINF",
+    "name": "Cincinnati Financial Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "CLH",
+    "name": "Clean Harbors, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CNH",
+    "name": "CNH Industrial N.V.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CNM",
+    "name": "Core & Main, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CNTA",
+    "name": "Centessa Pharmaceuticals plc",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "COIN",
+    "name": "Coinbase Global, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "COLB",
+    "name": "Columbia Banking System, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "CON",
+    "name": "Concentra Group Holdings Parent, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "CRC",
+    "name": "California Resources Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "CRM",
+    "name": "Salesforce, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "CRS",
+    "name": "Carpenter Technology Corporation",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CSL",
+    "name": "Carlisle Companies Incorporated",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CSX",
+    "name": "CSX Corporation",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "CTRA",
+    "name": "Coterra Energy Inc.",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "CURB",
+    "name": "Curbline Properties Corp.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "DDOG",
+    "name": "Datadog, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "DEI",
+    "name": "Douglas Emmett, Inc.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "DEO",
+    "name": "Diageo plc",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "DFAT",
+    "name": "Dimensional U.S. Targeted Value ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFAU",
+    "name": "Dimensional US Core Equity Market ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFCF",
+    "name": "Dimensional Core Fixed Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFGP",
+    "name": "Dimensional Global Core Plus Fixed Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFIP",
+    "name": "Dimensional Inflation-Protected Securities ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFNM",
+    "name": "Dimensional National Municipal Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DFSU",
+    "name": "Dimensional US Sustainability Core 1 ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "DOCN",
+    "name": "DigitalOcean Holdings, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "DOW",
+    "name": "Dow Inc.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "DY",
+    "name": "Dycom Industries, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "ECH",
+    "name": "iShares MSCI Chile ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EEMV",
+    "name": "iShares MSCI Emerging Markets Min Vol Factor ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ELF",
+    "name": "e.l.f. Beauty, Inc.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "EMLC",
+    "name": "VanEck J.P. Morgan EM Local Currency Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EPRT",
+    "name": "Essential Properties Realty Trust, Inc.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "ESGU",
+    "name": "iShares ESG Aware MSCI USA ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ETHA",
+    "name": "iShares Ethereum Trust ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EUFN",
+    "name": "iShares MSCI Europe Financials ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EVTR",
+    "name": "Eaton Vance Total Return Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EWA",
+    "name": "iShares MSCI Australia ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "EXE",
+    "name": "Expand Energy Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "EXLS",
+    "name": "ExlService Holdings, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "FAF",
+    "name": "First American Financial Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "FCX",
+    "name": "Freeport-McMoRan Inc.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "FDHY",
+    "name": "Fidelity Enhanced High Yield ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FDVV",
+    "name": "Fidelity High Dividend ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FMB",
+    "name": "First Trust Managed Municipal ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FNDX",
+    "name": "Schwab Fundamental U.S. Large Company ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FOLD",
+    "name": "Amicus Therapeutics, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "FOX",
+    "name": "Fox Corporation",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "FRDM",
+    "name": "Freedom 100 Emerging Markets ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FSK",
+    "name": "FS KKR Capital Corp.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "FTSM",
+    "name": "First Trust Enhanced Short Maturity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "FULT",
+    "name": "Fulton Financial Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "GCOR",
+    "name": "Goldman Sachs Access U.S. Aggregate Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "GEV",
+    "name": "GE Vernova Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "GGLL",
+    "name": "Direxion Daily GOOGL Bull 2X Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "GLD",
+    "name": "SPDR Gold Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "GM",
+    "name": "General Motors Company",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "GME",
+    "name": "GameStop Corp.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "GOF",
+    "name": "Guggenheim Strategic Opportunities Fund",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "GOOGL",
+    "name": "Alphabet Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "GOVZ",
+    "name": "iShares 25+ Year Treasury STRIPS Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "GPOR",
+    "name": "Gulfport Energy Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "GRAL",
+    "name": "GRAIL, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "GS",
+    "name": "The Goldman Sachs Group, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "GSAT",
+    "name": "Globalstar, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "GSST",
+    "name": "Goldman Sachs Ultra Short Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "GTX",
+    "name": "Garrett Motion Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "GUNR",
+    "name": "FlexShares Morningstar Global Upstream Natural Resources Index Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "HAE",
+    "name": "Haemonetics Corporation",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HALO",
+    "name": "Halozyme Therapeutics, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HFSI",
+    "name": "Hartford Funds Exchange-Traded Trust - Hartford Strategic Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "HG",
+    "name": "Hamilton Insurance Group, Ltd.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "HIMS",
+    "name": "Hims & Hers Health, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HLI",
+    "name": "Houlihan Lokey, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "HLN",
+    "name": "Haleon plc",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HOMB",
+    "name": "Home Bancshares, Inc. (Conway, AR)",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "HOOD",
+    "name": "Robinhood Markets, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "HQY",
+    "name": "HealthEquity, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HRI",
+    "name": "Herc Holdings Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "HSIC",
+    "name": "Henry Schein, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "HTHT",
+    "name": "H World Group Limited",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "HURN",
+    "name": "Huron Consulting Group Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "HWC",
+    "name": "Hancock Whitney Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "HYGV",
+    "name": "FlexShares High Yield Value-Scored Bond Index Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "HYLB",
+    "name": "Xtrackers USD High Yield Corporate Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "HYMC",
+    "name": "Hycroft Mining Holding Corporation",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "IAC",
+    "name": "IAC Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "IAUI",
+    "name": "NEOS Gold High Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IBDU",
+    "name": "iShares iBonds Dec 2029 Term Corporate ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IBIT",
+    "name": "iShares Bitcoin Trust ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IBRX",
+    "name": "ImmunityBio, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "IDCC",
+    "name": "InterDigital, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "IDXX",
+    "name": "IDEXX Laboratories, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "IGEB",
+    "name": "iShares Investment Grade Systematic Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IGOV",
+    "name": "iShares International Treasury Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IHDG",
+    "name": "WisdomTree International Hedged Quality Dividend Growth Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IHI",
+    "name": "iShares U.S. Medical Devices ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IJH",
+    "name": "iShares Core S&P Mid-Cap ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IJJ",
+    "name": "iShares S&P Mid-Cap 400 Value ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ILCG",
+    "name": "iShares Morningstar Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "INDV",
+    "name": "Indivior Pharmaceuticals, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "INSP",
+    "name": "Inspire Medical Systems, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "IQDF",
+    "name": "FlexShares International Quality Dividend Index Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IREX",
+    "name": "Tradr 2X Long IREN Daily ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ISPY",
+    "name": "ProShares S&P 500 High Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ITA",
+    "name": "iShares U.S. Aerospace & Defense ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "ITT",
+    "name": "ITT Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "IVE",
+    "name": "iShares S&P 500 Value ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IVW",
+    "name": "iShares S&P 500 Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IWF",
+    "name": "iShares Russell 1000 Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IWLG",
+    "name": "NYLI Winslow Large Cap Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "IYC",
+    "name": "iShares US Consumer Discretionary ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "JAZZ",
+    "name": "Jazz Pharmaceuticals plc",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "JBLU",
+    "name": "JetBlue Airways Corporation",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "JCPB",
+    "name": "JPMorgan Core Plus Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "JDST",
+    "name": "Direxion Daily Junior Gold Miners Index Bear 2X Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "JHG",
+    "name": "Janus Henderson Group plc",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "JHMM",
+    "name": "John Hancock Multifactor Mid Cap ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "JPM",
+    "name": "JPMorgan Chase & Co.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "JXN",
+    "name": "Jackson Financial Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "KAI",
+    "name": "Kadant Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "KBR",
+    "name": "KBR, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "KBWB",
+    "name": "Invesco KBW Bank ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "KDP",
+    "name": "Keurig Dr Pepper Inc.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "KLAC",
+    "name": "KLA Corporation",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "KNTK",
+    "name": "Kinetik Holdings Inc.",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "KOMP",
+    "name": "State Street SPDR S&P Kensho New Economies Composite ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "LIVN",
+    "name": "LivaNova PLC",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "LMND",
+    "name": "Lemonade, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "LYB",
+    "name": "LyondellBasell Industries N.V.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "MASI",
+    "name": "Masimo Corporation",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "MAT",
+    "name": "Mattel, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "MET",
+    "name": "MetLife, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "META",
+    "name": "Meta Platforms, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "MFSV",
+    "name": "MFS Active Value ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MGA",
+    "name": "Magna International Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "MGV",
+    "name": "Vanguard Mega Cap Value Index Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MGY",
+    "name": "Magnolia Oil & Gas Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "MIRM",
+    "name": "Mirum Pharmaceuticals, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "MKC",
+    "name": "McCormick & Company, Incorporated",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "MMYT",
+    "name": "MakeMyTrip Limited",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "MPC",
+    "name": "Marathon Petroleum Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "MPLX",
+    "name": "MPLX LP",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "MRP",
+    "name": "Millrose Properties, Inc.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "MSCI",
+    "name": "MSCI Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "MSFT",
+    "name": "Microsoft Corporation",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "MSI",
+    "name": "Motorola Solutions, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "MSTR",
+    "name": "Strategy Inc",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "MTB",
+    "name": "M&T Bank Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "MTDR",
+    "name": "Matador Resources Company",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "MU",
+    "name": "Micron Technology, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "MUB",
+    "name": "iShares National Muni Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MUD",
+    "name": "Direxion Daily MU Bear 1X Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MUNY",
+    "name": "Vanguard New York Tax-Exempt Bond ETF Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MUSA",
+    "name": "Murphy USA Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "MYCH",
+    "name": "State Street My2028 Corporate Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "MZTI",
+    "name": "The Marzetti Company",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "NBSD",
+    "name": "Neuberger Short Duration Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "NDAQ",
+    "name": "Nasdaq, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "NEA",
+    "name": "Nuveen AMT-Free Quality Municipal Income Fund",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "NFLX",
+    "name": "Netflix, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "NI",
+    "name": "NiSource Inc.",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "NOK",
+    "name": "Nokia Oyj",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "NOW",
+    "name": "ServiceNow, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "NTLA",
+    "name": "Intellia Therapeutics, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "NVD",
+    "name": "Graniteshares 2x Short NVDA Daily ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "NVDA",
+    "name": "NVIDIA Corporation",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "NXT",
+    "name": "Nextpower Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "OKLO",
+    "name": "Oklo Inc.",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "ONTO",
+    "name": "Onto Innovation Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "OXLC",
+    "name": "Oxford Lane Capital Corp.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "PAAA",
+    "name": "PGIM AAA CLO ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "PAGP",
+    "name": "Plains GP Holdings, L.P.",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "PB",
+    "name": "Prosperity Bancshares, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "PDBC",
+    "name": "Invesco Optimum Yield Diversified Commodity Strategy No K-1 ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "PDI",
+    "name": "PIMCO Dynamic Income Fund",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "PECO",
+    "name": "Phillips Edison & Company, Inc.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "PFE",
+    "name": "Pfizer Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "PFFD",
+    "name": "Global X U.S. Preferred ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "PHM",
+    "name": "PulteGroup, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "PINS",
+    "name": "Pinterest, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "PK",
+    "name": "Park Hotels & Resorts Inc.",
+    "sector": "REIT",
+    "emoji": "🏠"
+  },
+  {
+    "sym": "PL",
+    "name": "Planet Labs PBC",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "PLTR",
+    "name": "Palantir Technologies Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "PM",
+    "name": "Philip Morris International Inc.",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "PNC",
+    "name": "The PNC Financial Services Group, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "PODD",
+    "name": "Insulet Corporation",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "POET",
+    "name": "POET Technologies Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "PPC",
+    "name": "Pilgrim's Pride Corporation",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "PPTA",
+    "name": "Perpetua Resources Corp.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "PSX",
+    "name": "Phillips 66",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "PTC",
+    "name": "PTC Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "PTIR",
+    "name": "GraniteShares 2x Long PLTR Daily ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "PWZ",
+    "name": "Invesco California AMT-Free Municipal Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "PYLD",
+    "name": "PIMCO ETF Trust - PIMCO Multisector Bond Active Exchange-Traded Fund",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "QBTX",
+    "name": "Tradr 2X Long QBTS Daily ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "QQQ",
+    "name": "Invesco QQQ Trust",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "QQQM",
+    "name": "Invesco NASDAQ 100 ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "RBLX",
+    "name": "Roblox Corporation",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "RCAT",
+    "name": "Red Cat Holdings, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "RDVI",
+    "name": "FT Vest Rising Dividend Achievers Target Income ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "RELX",
+    "name": "RELX PLC",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "REMX",
+    "name": "VanEck Rare Earth and Strategic Metals ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "RF",
+    "name": "Regions Financial Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "RL",
+    "name": "Ralph Lauren Corporation",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "RLY",
+    "name": "State Street Multi-Asset Real Return ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "RRR",
+    "name": "Red Rock Resorts, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "RXRX",
+    "name": "Recursion Pharmaceuticals, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "RY",
+    "name": "Royal Bank of Canada",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "S",
+    "name": "SentinelOne, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SBSW",
+    "name": "Sibanye Stillwater Limited",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "SCCR",
+    "name": "Schwab Core Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SCHF",
+    "name": "Schwab International Equity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SCHG",
+    "name": "Schwab U.S. Large-Cap Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SCHW",
+    "name": "The Charles Schwab Corporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "SCMB",
+    "name": "Schwab Municipal Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SCO",
+    "name": "ProShares UltraShort Bloomberg Crude Oil",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SDOW",
+    "name": "ProShares UltraPro Short Dow30",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SE",
+    "name": "Sea Limited",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "SECT",
+    "name": "Main Sector Rotation ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SEMR",
+    "name": "Semrush Holdings, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SHAK",
+    "name": "Shake Shack Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "SHOP",
+    "name": "Shopify Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SHW",
+    "name": "The Sherwin-Williams Company",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "SJM",
+    "name": "The J. M. Smucker Company",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "SKE",
+    "name": "Skeena Resources Limited",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "SKY",
+    "name": "Champion Homes, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "SLS",
+    "name": "SELLAS Life Sciences Group, Inc.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "SMCI",
+    "name": "Super Micro Computer, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SMG",
+    "name": "The Scotts Miracle-Gro Company",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "SMST",
+    "name": "Defiance Daily Target 2X Short MSTR ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SNOW",
+    "name": "Snowflake Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SNY",
+    "name": "Sanofi",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "SOBO",
+    "name": "South Bow Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "SOUN",
+    "name": "SoundHound AI, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SPAB",
+    "name": "State Street SPDR Portfolio Aggregate Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPEM",
+    "name": "State Street SPDR Portfolio Emerging Markets ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPGI",
+    "name": "S&P Global Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "SPGP",
+    "name": "Invesco S&P 500 GARP ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPHD",
+    "name": "Invesco S&P 500 High Dividend Low Volatility ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPLV",
+    "name": "Invesco S&P 500 Low Volatility ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPXC",
+    "name": "SPX Technologies, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "SPY",
+    "name": "State Street SPDR S&P 500 ETF Trust",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SPYG",
+    "name": "State Street SPDR Portfolio S&P 500 Growth ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "SRAD",
+    "name": "Sportradar Group AG",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "SSRM",
+    "name": "SSR Mining Inc.",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "STN",
+    "name": "Stantec Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "SUN",
+    "name": "Sunoco LP",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "SXT",
+    "name": "Sensient Technologies Corporation",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "SYK",
+    "name": "Stryker Corporation",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "TAC",
+    "name": "TransAlta Corporation",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "TAFM",
+    "name": "AB Tax-Aware Intermediate Municipal ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TAP",
+    "name": "Molson Coors Beverage Company",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "TDC",
+    "name": "Teradata Corporation",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "TENB",
+    "name": "Tenable Holdings, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "TGNA",
+    "name": "TEGNA Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "THG",
+    "name": "The Hanover Insurance Group, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "TJX",
+    "name": "The TJX Companies, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "TKO",
+    "name": "TKO Group Holdings, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "TLTW",
+    "name": "iShares 20+ Year Treasury Bond Buywrite Strategy ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TMUS",
+    "name": "T-Mobile US, Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  },
+  {
+    "sym": "TOPT",
+    "name": "iShares Top 20 U.S. Stocks ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TPG",
+    "name": "TPG Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "TPR",
+    "name": "Tapestry, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "TQQQ",
+    "name": "ProShares UltraPro QQQ",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TREX",
+    "name": "Trex Company, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "TROX",
+    "name": "Tronox Holdings plc",
+    "sector": "Materials",
+    "emoji": "⛏"
+  },
+  {
+    "sym": "TSLA",
+    "name": "Tesla, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "TSLL",
+    "name": "Direxion Daily TSLA Bull 2X Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TUA",
+    "name": "Simplify Short Term Treasury Futures Strategy ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "TWLO",
+    "name": "Twilio Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "TXRH",
+    "name": "Texas Roadhouse, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "UA",
+    "name": "Under Armour, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "UBER",
+    "name": "Uber Technologies, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "UCON",
+    "name": "First Trust Smith Unconstrained Plus Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "UCTT",
+    "name": "Ultra Clean Holdings, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "UI",
+    "name": "Ubiquiti Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "UL",
+    "name": "Unilever PLC",
+    "sector": "Staples",
+    "emoji": "🛒"
+  },
+  {
+    "sym": "UPS",
+    "name": "United Parcel Service, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "UPST",
+    "name": "Upstart Holdings, Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "USB",
+    "name": "U.S. Bancorp",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "USRT",
+    "name": "iShares Core U.S. REIT ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "UVIX",
+    "name": "2x Long VIX Futures ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "V",
+    "name": "Visa Inc.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "VGLT",
+    "name": "Vanguard Long-Term Treasury Index Fund ETF Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "VIOV",
+    "name": "Vanguard S&P Small-Cap 600 Value Index Fund ETF Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "VIST",
+    "name": "Vista Energy, S.A.B. de C.V.",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "VLO",
+    "name": "Valero Energy Corporation",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "VMBS",
+    "name": "Vanguard Mortgage-Backed Securities Index Fund ETF Shares",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "VOYG",
+    "name": "Voyager Technologies, Inc.",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "VRIG",
+    "name": "Invesco Variable Rate Investment Grade ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "VST",
+    "name": "Vistra Corp.",
+    "sector": "Utilities",
+    "emoji": "🔌"
+  },
+  {
+    "sym": "VUSB",
+    "name": "Vanguard Ultra-Short Bond ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "WAL",
+    "name": "Western Alliance Bancorporation",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "WCMI",
+    "name": "First Trust WCM International Equity ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "WDAY",
+    "name": "Workday, Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "WDCX",
+    "name": "Tradr 2X Long WDC Daily ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "WEX",
+    "name": "WEX Inc.",
+    "sector": "Tech",
+    "emoji": "💻"
+  },
+  {
+    "sym": "WH",
+    "name": "Wyndham Hotels & Resorts, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "WMB",
+    "name": "The Williams Companies, Inc.",
+    "sector": "Energy",
+    "emoji": "⚡"
+  },
+  {
+    "sym": "WSC",
+    "name": "WillScot Holdings Corporation",
+    "sector": "Industrial",
+    "emoji": "🏭"
+  },
+  {
+    "sym": "WTM",
+    "name": "White Mountains Insurance Group, Ltd.",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "WU",
+    "name": "The Western Union Company",
+    "sector": "Finance",
+    "emoji": "🏦"
+  },
+  {
+    "sym": "WVE",
+    "name": "Wave Life Sciences Ltd.",
+    "sector": "Health",
+    "emoji": "💊"
+  },
+  {
+    "sym": "WWW",
+    "name": "Wolverine World Wide, Inc.",
+    "sector": "Consumer",
+    "emoji": "🛍"
+  },
+  {
+    "sym": "XBIL",
+    "name": "F/m US Treasury 6 Month Bill ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "XLI",
+    "name": "State Street Industrial Select Sector SPDR ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "XMMO",
+    "name": "Invesco S&P MidCap Momentum ETF",
+    "sector": "ETF",
+    "emoji": "📊"
+  },
+  {
+    "sym": "YELP",
+    "name": "Yelp Inc.",
+    "sector": "Media",
+    "emoji": "📡"
+  }
+]

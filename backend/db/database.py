@@ -28,7 +28,28 @@ def get_db():
 
 
 def init_db() -> None:
-    """Creates all tables on startup."""
-    from backend.models.analysis_run import AnalysisRun  # noqa: F401 — import needed for metadata
+    """
+    Creates all tables on startup and applies lightweight SQLite migrations.
+
+    SQLAlchemy's create_all() only creates tables that don't exist yet — it
+    never adds columns to existing tables. Any new column added to a model
+    must be handled here with an explicit ALTER TABLE ... ADD COLUMN statement.
+    The statement is guarded by a try/except so it's safe to run on every startup
+    (SQLite raises OperationalError: 'duplicate column name' if the column exists).
+    """
+    from backend.models.analysis_run import AnalysisRun  # noqa: F401 — needed for metadata
     Base.metadata.create_all(bind=engine)
+
+    # ── Schema migrations (idempotent) ──────────────────────────────────────
+    with engine.connect() as conn:
+        migrations = [
+            "ALTER TABLE analysis_runs ADD COLUMN ai_interpretation TEXT",
+        ]
+        for sql in migrations:
+            try:
+                conn.execute(__import__("sqlalchemy").text(sql))
+                conn.commit()
+            except Exception:
+                # Column already exists — safe to ignore
+                pass
 

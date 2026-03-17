@@ -49,6 +49,16 @@ export const useAnalysisStore = defineStore('analysis', () => {
   // Lake status
   const lakeStatus = ref<LakeStatus | null>(null)
 
+  // AI interpretation
+  const aiInterpretation = ref<string>('')
+  const aiLoading = ref<boolean>(false)
+  const aiError = ref<string | null>(null)
+
+  function clearAiInterpretation() {
+    aiInterpretation.value = ''
+    aiError.value = null
+  }
+
   function clearMainLogs() { mainLogs.value = [] }
   function clearLegacyLogs() { legacyLogs.value = [] }
   function clearMainUploadLogs() { mainUploadLogs.value = []; mainIntegrityMessages.value = []; mainIntegrityPassed.value = null }
@@ -57,6 +67,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
   async function fetchLakeStatus() {
     try {
       const res = await fetch('/api/lake/status')
+      if (!res.ok) { lakeStatus.value = null; return }
       lakeStatus.value = await res.json()
     } catch {
       lakeStatus.value = null
@@ -90,7 +101,9 @@ export const useAnalysisStore = defineStore('analysis', () => {
     legacyIntegrityMessages, legacyIntegrityPassed,
     history, historyLoading,
     lakeStatus,
+    aiInterpretation, aiLoading, aiError,
     clearMainLogs, clearLegacyLogs, clearMainUploadLogs, clearLegacyUploadLogs,
+    clearAiInterpretation,
     fetchLakeStatus, fetchHistory, deleteRun,
   }
 })

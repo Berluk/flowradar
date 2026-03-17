@@ -13,9 +13,12 @@ dark_pool_feed/**
 *.parquet
 backups/
 backups/**
+backups_beta/
+backups_beta/**
 dark_pool_lake.parquet
 whale_pool_lake.parquet
 whale_pool_lake_legacy.parquet
+whale_pool_lake_beta.parquet
 
 # =============================================================================
 # 🗄️  DATABASES — LOCAL STATE
@@ -42,6 +45,7 @@ credentials/
 # =============================================================================
 charts_whale/
 charts_whale_legacy/
+charts_whale_beta/
 small_charts/
 *.png
 *.jpg

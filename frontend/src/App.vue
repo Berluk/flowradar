@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Activity, FlaskConical, History, Waves, BookOpen } from 'lucide-vue-next'
+import { Activity, FlaskConical, History, Waves, BookOpen, TestTube2 } from 'lucide-vue-next'
 import LangSwitcher from './components/LangSwitcher.vue'
 import MarketStatus from './components/MarketStatus.vue'
 import DataTicker from './components/DataTicker.vue'
@@ -12,6 +12,7 @@ const { t } = useI18n()
 
 const tabs = [
   { name: 'main',    labelKey: 'nav.whalePool', path: '/',        icon: Activity,    accent: 'text-accent-cyan' },
+  { name: 'beta',    labelKey: 'nav.beta',      path: '/beta',    icon: TestTube2,   accent: 'text-orange-400' },
   { name: 'legacy',  labelKey: 'nav.legacy',    path: '/legacy',  icon: FlaskConical, accent: 'text-purple-400' },
   { name: 'history', labelKey: 'nav.history',   path: '/history', icon: History,     accent: 'text-amber-400' },
   { name: 'guide',   labelKey: 'nav.guide',     path: '/guide',   icon: BookOpen,    accent: 'text-emerald-400' },

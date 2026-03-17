@@ -22,4 +22,5 @@ class AnalysisRun(Base):
     chart_path = Column(String(512), nullable=True)    # relative path served by /api/charts/
     status = Column(String(16), default="pending")     # "pending" | "done" | "error"
     summary_json = Column(Text, nullable=True)         # JSON blob of 20D summary metrics
+    ai_interpretation = Column(Text, nullable=True)    # Gemini AI analysis text
 

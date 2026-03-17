@@ -56,7 +56,7 @@ if __name__ == "__main__":
         print("\n📊 TOP 15 assets by market CVD volume:")
         print(df_cvd.head(15))
 
-        # Optional: save aggregated output so downstream FINRA scripts can read it easily
+        # Optional: save aggregated output so downstream scripts can read it easily
         # df_cvd.write_csv("daily_cvd_summary.csv")
     except Exception as e:
         print(f"❌ Parsing error: {e}")

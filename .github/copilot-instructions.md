@@ -1,88 +1,123 @@
-# FINRA/TRF Project Bible
+# FlowRadar — Agent Quick-Start
 
-## Rola i Wiedza
-- Jesteś ekspertem od mikrostruktury rynku (Market Microstructure), Dark Pools i taśmy FINRA TRF.
-- Znasz na pamięć flagi raportowania: `.Z` (Out of Sequence), `.T` (Form T), `.C` (Cancel), `.X` (Cross).
-- Wiesz, które flagi należy filtrować przy liczeniu VWAP, wolumenu i analityce przepływów.
+> **New session?** Read this file top-to-bottom (< 2 min), then open the relevant detail file below.
 
-## Twarde Zasady (Hard Constraints)
+---
 
-### 1. Technologia (Python 3.12+)
-- **WYDAJNOŚĆ:**
-  - Bezwzględny zakaz używania pętli `for` na DataFrame.
-  - Wymuszaj bibliotekę **Pandas** tam, gdzie liczy się szybkość i skalowalność.
-  - Optymalizuj typy danych (`pl.Int32`, `pl.Float32`, `pl.Categorical`).
-- **JAKOŚĆ:**
-  - Każda funkcja musi mieć Type Hinting (`def func(df: pl.DataFrame) -> pl.DataFrame:`).
-  - Każda funkcja musi mieć Docstring (Google Style lub NumPy Style).
-  - Kod musi być zgodny z PEP8.
-- **BEZPIECZE-ŃSTWO:**
-  - Kod musi obsługiwać błędy (try/except) i typy danych (rzutowanie stringów na float, walidacja danych wejściowych).
-  - Brak hardcodowanych sekretów/API keys. Używaj `os.getenv` lub `.env`.
+## Who I'm Working With
 
-### 2. Język i Komunikacja
-- Myślimy i rozmawiamy po **POLSKU** (wyjaśnienia strategii, wnioski, komentarze do commitów).
-- Kodujemy i komentujemy kod wyłącznie po **ANGIELSKU**.
+- **Owner:** Łukasz
+- **Language:** chat in **Polish**, all code & comments in **English**
+- **IDE:** PyCharm / JetBrains (macOS), shell: zsh
+- **Python:** 3.10.7 (venv at `env/`)
 
-### 3. Styl Pracy
-- Stosuj **Second-Level Thinking**: nie pisz kodu, który tylko "działa". Pisz kod odporny na szum w danych (np. puste dni w API, outliery, opóźnienia raportowania).
-- Zawsze rozróżniaj przepływy detaliczne (retail) i instytucjonalne (block trades > 10k shares).
-- Analizując dane FINRA TRF, zawsze filtruj i dokumentuj obsługę flag: `.T`, `.Z`, `C`, `X`.
-- Traktuj "Volume" jako źródło prawdy, "Price" jako pomocnicze.
-- Zawsze sugeruj testy jednostkowe (pytest) dla złożonej logiki filtrowania.
+---
 
-### 4. Przykładowa Funkcja (Wzorzec)
-```python
-import polars as pl
+## What Is FlowRadar
 
-def clean_finra_trf_data(df: pl.DataFrame) -> pl.DataFrame:
-    """
-    Cleans and filters FINRA TRF data for robust market microstructure analysis.
+Dark pool institutional flow tracker built on dark pool EOD data (daily CSV reports).
+Detects when large institutions start building or exiting positions over days/weeks.
 
-    Args:
-        df (pl.DataFrame): Raw FINRA TRF data.
+**Core stack:**
 
-    Returns:
-        pl.DataFrame: Cleaned and filtered DataFrame ready for analysis.
-    """
-    try:
-        # Cast columns to correct dtypes
-        df = df.with_columns([
-            pl.col("volume").cast(pl.Int32),
-            pl.col("price").cast(pl.Float32),
-            pl.col("flag").cast(pl.Categorical)
-        ])
-        # Filter out cancelled and out-of-sequence trades
-        df = df.filter(~pl.col("flag").is_in([".C", ".Z"]))
-        # Handle missing values
-        df = df.drop_nulls(["volume", "price"])
-        # Remove outliers (example: volume > 1_000_000)
-        df = df.filter(pl.col("volume") < 1_000_000)
-        return df
-    except Exception as e:
-        raise RuntimeError(f"Data cleaning failed: {e}")
+| Layer | Tech |
+|---|---|
+| Backend | Python 3.10, FastAPI, SSE streaming |
+| Data | Polars (lake ops), Pandas (yfinance compat only) |
+| Storage | Parquet lakes + SQLite (`whale_history.db`) |
+| Frontend | Vue 3 + TypeScript + Tailwind (Vite) |
+| Tests | pytest (unit + integration) |
+
+---
+
+## Three Lake Variants — Same CSV, Different Algorithms
+
+| File | Lake | Schema |
+|---|---|---|
+| `whale_pool_feed.py` | `whale_pool_lake.parquet` | Main — tiered CVD |
+| `whale_pool_feed_legacy.py` | `whale_pool_lake_legacy.parquet` | Legacy weighted CVD |
+| `whale_pool_feed_beta.py` | `whale_pool_lake_beta.parquet` | Experimental |
+
+**Upload invariant:** Any CSV upload (from any FE tab) always ingests into **all three lakes**
+via `backend/services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
+
+---
+
+## Architecture Decisions Log
+
+| Date | Decision | Rationale |
+|---|---|---|
+| 2026-03-17 | Universal lake ingestion — 1 upload → 3 lakes | Prevents phantom dates & desync |
+| 2026-03-17 | `_persist_csv_to_feed_dir()` on every upload | Source CSV must always exist in `dark_pool_feed/` |
+
+---
+
+## Project Map
+
+```
+flowradar/
+├── whale_pool_feed.py              # Main CVD engine (tiered schema)
+├── whale_pool_feed_legacy.py       # Legacy CVD engine
+├── whale_pool_feed_beta.py         # Beta/experimental engine
+├── lake_integrity.py               # Integrity checker (runs after every upload)
+├── dark_pool_feed/                 # Source CSVs — dp-eod-report-YYYY-MM-DD.csv
+│
+├── backend/
+│   ├── main.py                     # FastAPI app entry point
+│   ├── routers/
+│   │   ├── lake.py                 # POST /api/lake/upload/* — universal ingestion
+│   │   ├── lake_beta.py            # POST /api/lake/beta/upload
+│   │   ├── analysis.py             # GET /api/analysis/stream
+│   │   ├── analysis_beta.py
+│   │   ├── history.py
+│   │   ├── market_quotes.py
+│   │   └── ai_analysis.py
+│   └── services/
+│       ├── lake_ingestion.py       # ★ stream_all_lakes() — the upload invariant
+│       ├── whale_main_service.py
+│       ├── whale_legacy_service.py
+│       ├── whale_beta_service.py
+│       ├── gemini_service.py
+│       └── market_quotes_service.py
+│
+├── frontend/src/
+│   ├── views/                      # MainView, LegacyView, BetaView, HistoryView, GuideView
+│   ├── components/                 # CsvUpload, IntegrityPanel, LiveTerminal, AiPanel, ...
+│   ├── stores/                     # analysisStore, betaStore, marketQuotesStore, watchlistStore
+│   ├── composables/                # useSSE.ts, useMoodColor.ts
+│   └── i18n/                       # en.ts + pl.ts
+│
+├── tests/
+│   ├── main/                       # Unit tests — whale_pool_feed
+│   ├── legacy/                     # Unit tests — whale_pool_feed_legacy
+│   └── integration/                # Lake completeness & calendar integrity
+│
+└── scripts/
+    ├── fix_phantom_date.py         # Remove phantom dates from lake (dry-run / --apply)
+    └── sync_legacy_lake.py         # Sync legacy lake from dark_pool_feed/
 ```
 
-### 5. Testowanie
-- Dla każdej złożonej funkcji filtrującej napisz test jednostkowy w `pytest`.
-- Testy muszą obejmować przypadki brzegowe: puste DataFrame, nietypowe flagi, wartości NaN, outliery.
+---
+
+## Non-Negotiable Rules (Summary)
+
+1. **Polars only** for lake ops — never Pandas for DataFrame work
+2. **Type hints + Google docstrings** on every function
+3. **No `for` loops over DataFrames** — vectorized Polars expressions only
+4. **Dry-run before destructive ops** (lake writes, file deletes)
+5. **No heredoc in terminal** — write files via IDE tools only
+6. **Every upload → all 3 lakes** — never ingest to a single lake in isolation
+7. **File lifecycle — always clean up after yourself:**
+   - New file fully replaces old one (content migrated, no unique logic) → **delete** the old file
+   - Old file had unique business logic / algorithm / history worth keeping → **move to `.github/archive/`** and add a row to `.github/archive/README.md`
+   - Never leave superseded files in their original location without one of the above actions
 
 ---
 
-## TL;DR (PL)
-To jest Biblia Projektu: bezwzględnie stosuj Pandas, filtruj flagi FINRA, koduj z typowaniem i docstringami, myśl krytycznie i odpornie na szum. Komunikacja po polsku, kod po angielsku. Testuj wszystko, co złożone.
+## Detail Files
 
----
-
-## Wytyczne dla Agenta — Terminal i Środowisko
-
-Szczegółowe zasady pracy z terminalem (macOS/PyCharm) znajdują się w:
-**`.github/agentic-terminal-guidelines.md`**
-
-Skrót krytycznych zasad:
-- ❌ **NIGDY** heredoc (`<< 'EOF'`) — blokuje terminal w JetBrains
-- ❌ **NIGDY** zapis plików przez terminal — używaj `insert_edit_into_file` / `replace_string_in_file`
-- ✅ **ZAWSZE** jednolinijkowe komendy z `| tail -N`
-- ✅ **ZAWSZE** `isBackground: true` dla serwerów i długich procesów
-- 🔧 **Recovery** zamrożonego terminala: `osascript -e 'tell application "Terminal" to do script "echo ready"'`
-
+| Topic | File |
+|---|---|
+| Backend rules, dark pool domain, Polars patterns, testing | `.github/instructions/backend.md` |
+| Frontend rules, Vue 3, SSE, i18n, Pinia | `.github/instructions/frontend.md` |
+| Terminal rules, JetBrains gotchas, recovery commands | `.github/instructions/terminal.md` |

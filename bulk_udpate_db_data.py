@@ -6,7 +6,7 @@ import whale_pool_feed_legacy as wpf_legacy
 import whale_pool_feed_beta as wpf_beta
 from lake_integrity import run_integrity_checks
 
-# Folder containing raw CSV files from Unusual Whales
+# Folder containing raw dark pool EOD CSV files
 DATA_DIR = "dark_pool_feed"
 
 

@@ -31,7 +31,6 @@ SYMBOLS: list[dict[str, str]] = [
     {"sym": "GC=F",     "label": "GOLD"},
     {"sym": "CL=F",     "label": "OIL"},
     {"sym": "BTC-USD",  "label": "BTC"},
-    {"sym": "EURUSD=X", "label": "EUR/USD"},
 ]
 
 _SYM_LIST = [s["sym"] for s in SYMBOLS]
@@ -77,6 +76,22 @@ def _fast_info_fallback(sym: str) -> tuple[float | None, float | None]:
         return None, None
 
 
+def _price_decimals(sym: str) -> int:
+    """
+    Returns the appropriate decimal precision for rounding a symbol's price.
+
+    Forex pairs (e.g. EURUSD=X) are quoted to 4 decimal places by industry
+    convention. All other symbols (indices, futures, crypto) use 2 decimals.
+
+    Args:
+        sym (str): Yahoo Finance symbol string.
+
+    Returns:
+        int: Number of decimal places to use in round().
+    """
+    return 4 if sym.endswith("=X") else 2
+
+
 def _sync_fetch_all() -> list[QuoteItem]:
     """
     Fetches all symbols via one yfinance batch download (synchronous).
@@ -101,6 +116,7 @@ def _sync_fetch_all() -> list[QuoteItem]:
 
         for sym in _SYM_LIST:
             label = _LABEL_MAP[sym]
+            decimals = _price_decimals(sym)
             try:
                 # yfinance >= 0.2.38: MultiIndex columns → ("Price", "Ticker")
                 close_series = df[("Close", sym)].dropna()
@@ -126,9 +142,9 @@ def _sync_fetch_all() -> list[QuoteItem]:
                 results.append(QuoteItem(
                     sym=sym,
                     label=label,
-                    price=round(price, 2) if price is not None else None,
+                    price=round(price, decimals) if price is not None else None,
                     change_pct=change_pct,
-                    prev_close=round(prev_close, 2) if prev_close is not None else None,
+                    prev_close=round(prev_close, decimals) if prev_close is not None else None,
                 ))
 
             except Exception as exc:
@@ -139,9 +155,9 @@ def _sync_fetch_all() -> list[QuoteItem]:
                     change_pct = round((price - prev_close) / prev_close * 100, 2)
                 results.append(QuoteItem(
                     sym=sym, label=label,
-                    price=round(price, 2) if price is not None else None,
+                    price=round(price, decimals) if price is not None else None,
                     change_pct=change_pct,
-                    prev_close=round(prev_close, 2) if prev_close is not None else None,
+                    prev_close=round(prev_close, decimals) if prev_close is not None else None,
                 ))
 
     except Exception as exc:

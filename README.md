@@ -1,6 +1,6 @@
-# Quantamental Dark Pool — Institutional Flow Scanner
+# FlowRadar — Institutional Dark Pool Flow Scanner
 
-Institutional flow scanner built on raw tick-by-tick data from Unusual Whales (Dark Pool EOD reports). The system detects the moment large institutions **begin building or closing positions** — not intraday scalping, but swing and positional signals.
+Institutional flow scanner built on raw dark pool EOD reports (daily CSV files). The system detects the moment large institutions **begin building or closing positions** — not intraday scalping, but swing and positional signals.
 
 ## Requirements
 
@@ -158,7 +158,7 @@ flowradar/
 ├── cleanup_charts.py           ← old chart cleanup
 ├── Makefile                    ← command shortcuts
 ├── pytest.ini                  ← test configuration
-├── dark_pool_feed/             ← raw CSV files from Unusual Whales
+├── dark_pool_feed/             ← raw CSV files (dark pool EOD reports)
 ├── charts_whale/               ← main charts (whale_pool_feed.py)
 ├── charts_whale_legacy/        ← legacy v1 charts
 ├── backups/                    ← automatic lake backups

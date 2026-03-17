@@ -450,13 +450,13 @@ def clean_old_backups(backup_dir: str = "backups_beta", retention_days: int = 30
 
 def update_data_lake_beta(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
     """
-    Ingests a raw Unusual Whales Dark Pool CSV into the BETA Parquet lake.
+    Ingests a raw dark pool EOD CSV into the BETA Parquet lake.
 
     Schema is identical to the main lake — full tier-CVD architecture preserved.
     Beta lake stored in whale_pool_lake_beta.parquet (main lake untouched).
 
     Args:
-        csv_filepath (str): Path to the raw daily CSV from Unusual Whales.
+        csv_filepath (str): Path to the raw daily dark pool EOD CSV.
         lake_filepath (str): Path to the beta Parquet lake file.
     """
     print(f"🌊 [Beta Lake] Starting tiered-CVD ingestion: {csv_filepath} ...")
@@ -1027,7 +1027,7 @@ if __name__ == "__main__":
         description="Whale Dark Pool Flow Tracker [BETA] — ADV log-scaled floor + audit"
     )
     parser.add_argument("ticker", nargs="?", help="Ticker to analyze from beta lake")
-    parser.add_argument("--update_file", help="Path to new daily CSV from Unusual Whales")
+    parser.add_argument("--update_file", help="Path to new daily dark pool EOD CSV")
     parser.add_argument("--validate", action="store_true", help="Run cross-sectional CVD validator")
     parser.add_argument("--min_dom", type=float, default=15.0, help="Min DP dominance %% (default: 15.0)")
     parser.add_argument("--min_sessions", type=int, default=10, help="Min sessions for validator (default: 10)")

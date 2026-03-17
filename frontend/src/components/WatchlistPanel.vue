@@ -2,7 +2,8 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Star, Plus, Pencil, Check, X, AlertCircle } from 'lucide-vue-next'
-import { useWatchlistStore, POPULAR_TICKERS } from '../stores/watchlistStore'
+import { useWatchlistStore } from '../stores/watchlistStore'
+import { searchTickers, resolveToTicker } from '../data/tickers'
 
 const { t } = useI18n()
 const store = useWatchlistStore()
@@ -23,9 +24,7 @@ const highlightedIdx = ref(-1)
 const addInputRef = ref<HTMLInputElement | null>(null)
 
 const suggestions = computed(() => {
-  const q = addInput.value.trim().toUpperCase()
-  if (!q) return POPULAR_TICKERS.filter(t => !store.hasTicker(t.sym)).slice(0, 8)
-  return POPULAR_TICKERS.filter(s => s.sym.startsWith(q) && !store.hasTicker(s.sym)).slice(0, 6)
+  return searchTickers(addInput.value, 8).filter(t => !store.hasTicker(t.sym))
 })
 
 watch(suggestions, () => { highlightedIdx.value = -1 })
@@ -53,7 +52,8 @@ function closeExtra() {
 
 // ── Add logic ─────────────────────────────────────────────
 function confirmAdd(sym?: string) {
-  const target = (sym ?? addInput.value).trim().toUpperCase()
+  const raw = sym ?? addInput.value
+  const target = sym ? sym.trim().toUpperCase() : resolveToTicker(raw)
   if (!target) return
 
   const result = store.addTicker(target)
@@ -177,7 +177,7 @@ function runTicker(sym: string) {
               type="text"
               class="input-field uppercase flex-1"
               :placeholder="t('watchlist.addPlaceholder')"
-              maxlength="8"
+              maxlength="40"
               autocomplete="off"
               @click="showDropdown = true"
               @focus="showDropdown = true"
@@ -217,9 +217,10 @@ function runTicker(sym: string) {
               @mousemove="highlightedIdx = i"
             >
               <span class="text-base leading-none">{{ s.emoji }}</span>
-              <span class="font-mono font-bold text-white text-sm w-14">{{ s.sym }}</span>
-              <span class="text-xs text-gray-500">{{ s.sector }}</span>
-              <span v-if="i === highlightedIdx" class="ml-auto text-xs text-gray-600 font-mono">↵</span>
+              <span class="font-mono font-bold text-white text-sm w-14 shrink-0">{{ s.sym }}</span>
+              <span class="text-xs text-gray-400 flex-1 truncate">{{ s.name }}</span>
+              <span class="text-xs text-gray-600 shrink-0">{{ s.sector }}</span>
+              <span v-if="i === highlightedIdx" class="ml-2 text-xs text-gray-600 font-mono shrink-0">↵</span>
             </button>
           </div>
         </div>

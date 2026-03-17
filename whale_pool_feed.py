@@ -123,7 +123,7 @@ def clean_old_backups(backup_dir: str = "backups", retention_days: int = 30) -> 
 # --- 1. DATA LAKE: UPDATE ---
 def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
     """
-    Ingests a raw Unusual Whales Dark Pool CSV into the Parquet lake.
+    Ingests a raw dark pool EOD CSV into the Parquet lake.
 
     ARCHITECTURE — Tiered CVD storage (solves the illusory dynamic threshold problem):
         Instead of applying a hard $150k noise floor at ingestion (which destroys data
@@ -148,7 +148,7 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
         No tier split needed: block trades are always institutional by definition.
 
     Args:
-        csv_filepath (str): Path to the raw daily CSV from Unusual Whales.
+        csv_filepath (str): Path to the raw daily dark pool EOD CSV.
         lake_filepath (str): Path to the Parquet lake file.
     """
     print(f"🌊 [Data Lake] Starting tiered-CVD ingestion: {csv_filepath} ...")
@@ -751,7 +751,7 @@ if __name__ == "__main__":
         description="Whale Dark Pool Flow Tracker v2 — institutional signal, noise filtered"
     )
     parser.add_argument("ticker", nargs="?", help="Ticker symbol to analyze from the lake")
-    parser.add_argument("--update_file", help="Path to new daily CSV file from Unusual Whales")
+    parser.add_argument("--update_file", help="Path to new daily dark pool EOD CSV file")
     parser.add_argument(
         "--min_dom",
         type=float,

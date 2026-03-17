@@ -16,11 +16,11 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# Raw CSV helpers — build minimal Unusual Whales Dark Pool CSVs in-memory
+# Raw CSV helpers — build minimal dark pool EOD CSVs in-memory
 # ---------------------------------------------------------------------------
 
 def _make_csv(rows: list[dict]) -> str:
-    """Renders a list of row dicts to a CSV string with UW column names."""
+    """Renders a list of row dicts to a CSV string with dark pool EOD column names."""
     import csv
     fieldnames = [
         "ticker", "date", "time", "price", "size", "premium",

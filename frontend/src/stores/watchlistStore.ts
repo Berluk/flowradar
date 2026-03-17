@@ -1,10 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { findTickerMeta, type TickerMeta } from '../data/tickers'
 
-export interface WatchlistItem {
-  sym: string
-  sector: string
-  emoji: string
+export interface WatchlistItem extends TickerMeta {
   addedAt: number
 }
 
@@ -12,30 +10,11 @@ const STORAGE_KEY = 'finra_watchlist'
 const MAX_ITEMS = 20
 const TICKER_REGEX = /^[A-Z]{1,8}$/
 
-// Popular tickers catalogue — shared source of truth
-export const POPULAR_TICKERS: WatchlistItem[] = [
-  { sym: 'NVDA',  sector: 'Semi',      emoji: '🟢', addedAt: 0 },
-  { sym: 'AAPL',  sector: 'Tech',      emoji: '🍎', addedAt: 0 },
-  { sym: 'MSFT',  sector: 'Tech',      emoji: '💙', addedAt: 0 },
-  { sym: 'TSLA',  sector: 'EV',        emoji: '⚡', addedAt: 0 },
-  { sym: 'SPY',   sector: 'ETF',       emoji: '📈', addedAt: 0 },
-  { sym: 'QQQ',   sector: 'ETF',       emoji: '📊', addedAt: 0 },
-  { sym: 'META',  sector: 'Social',    emoji: '👁', addedAt: 0 },
-  { sym: 'AMZN',  sector: 'Consumer',  emoji: '📦', addedAt: 0 },
-  { sym: 'GOOGL', sector: 'Tech',      emoji: '🔍', addedAt: 0 },
-  { sym: 'AMD',   sector: 'Semi',      emoji: '🔴', addedAt: 0 },
-  { sym: 'PLTR',  sector: 'AI/Data',   emoji: '🛡', addedAt: 0 },
-  { sym: 'COIN',  sector: 'Crypto',    emoji: '🪙', addedAt: 0 },
-  { sym: 'SMCI',  sector: 'Semi',      emoji: '🖥', addedAt: 0 },
-  { sym: 'MSTR',  sector: 'Crypto',    emoji: '₿', addedAt: 0 },
-  { sym: 'NOW',   sector: 'SaaS',      emoji: '☁️', addedAt: 0 },
-  { sym: 'GS',    sector: 'Finance',   emoji: '🏦', addedAt: 0 },
-]
 
 function resolveTickerMeta(sym: string): WatchlistItem {
-  const known = POPULAR_TICKERS.find(t => t.sym === sym)
+  const known = findTickerMeta(sym)
   if (known) return { ...known, addedAt: Date.now() }
-  return { sym, sector: 'Custom', emoji: '⭐', addedAt: Date.now() }
+  return { sym, name: sym, sector: 'Custom', emoji: '⭐', addedAt: Date.now() }
 }
 
 function loadFromStorage(): WatchlistItem[] {
@@ -44,14 +23,22 @@ function loadFromStorage(): WatchlistItem[] {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (item): item is WatchlistItem =>
-        typeof item.sym === 'string' &&
-        typeof item.sector === 'string' &&
-        typeof item.emoji === 'string' &&
-        typeof item.addedAt === 'number' &&
-        TICKER_REGEX.test(item.sym)
-    )
+    return parsed
+      .filter(
+        (item): item is WatchlistItem =>
+          typeof item.sym === 'string' &&
+          typeof item.sector === 'string' &&
+          typeof item.emoji === 'string' &&
+          typeof item.addedAt === 'number' &&
+          TICKER_REGEX.test(item.sym),
+      )
+      .map(item => ({
+        ...item,
+        // Backfill name for items saved before this field was introduced
+        name: (typeof item.name === 'string' && item.name)
+          ? item.name
+          : (findTickerMeta(item.sym)?.name ?? item.sym),
+      }))
   } catch {
     return []
   }

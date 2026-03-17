@@ -16,14 +16,17 @@ const items = computed(() => {
     { label: 'LEGACY LAKE', value: store.lakeStatus?.legacy.sessions.toLocaleString() ?? '—', color: 'text-purple-400' },
   ]
 
-  // Real-time market quotes
-  const quotes = marketStore.quotes.map(q => {
-    const price = q.price != null ? q.price.toFixed(2) : '—'
-    const chg = q.change_pct != null ? (q.change_pct >= 0 ? `+${q.change_pct.toFixed(2)}%` : `${q.change_pct.toFixed(2)}%`) : ''
-    const value = chg ? `${price} ${chg}` : price
-    const color = q.change_pct == null ? 'text-gray-500' : q.change_pct >= 0 ? 'text-emerald-400' : 'text-red-400'
-    return { label: q.sym, value, color }
-  })
+  // Real-time market quotes — exclude forex pairs (=X)
+  const quotes = marketStore.quotes
+    .filter(q => !q.sym.endsWith('=X'))
+    .map(q => {
+      const decimals = q.price != null && q.price >= 1000 ? 0 : 2
+      const price = q.price != null ? q.price.toFixed(decimals) : '—'
+      const chg = q.change_pct != null ? (q.change_pct >= 0 ? `+${q.change_pct.toFixed(2)}%` : `${q.change_pct.toFixed(2)}%`) : ''
+      const value = chg ? `${price} ${chg}` : price
+      const color = q.change_pct == null ? 'text-gray-500' : q.change_pct >= 0 ? 'text-emerald-400' : 'text-red-400'
+      return { label: q.label, value, color }
+    })
 
   // Last 5 history entries
   const recent = store.history.slice(0, 5).map(r => {

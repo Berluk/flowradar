@@ -67,6 +67,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
   async function fetchLakeStatus() {
     try {
       const res = await fetch('/api/lake/status')
+      if (!res.ok) { lakeStatus.value = null; return }
       lakeStatus.value = await res.json()
     } catch {
       lakeStatus.value = null

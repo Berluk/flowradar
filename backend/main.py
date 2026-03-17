@@ -1,5 +1,5 @@
 """
-main.py — FastAPI application entry point for FINRA Whale Pool Dashboard backend.
+main.py — FastAPI application entry point for FlowRadar backend.
 
 Serves:
   - REST API for analysis, lake management and history
@@ -7,7 +7,7 @@ Serves:
   - SSE streams for real-time terminal output
 
 Run with:
-    cd /Users/lukasz/finra
+    cd /Users/lukasz/flowradar
     uvicorn backend.main:app --reload --port 8000
 """
 
@@ -43,7 +43,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="FINRA Whale Pool Dashboard API",
+    title="FlowRadar API",
     description="Backend for institutional dark pool flow analysis.",
     version="1.0.0",
     lifespan=lifespan,

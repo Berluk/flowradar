@@ -7,6 +7,14 @@ dark_pool_feed/
 dark_pool_feed/**
 
 # =============================================================================
+# 📉  OPTIONS CHAIN OI CHANGES — PAID DATA (STRICTLY PERSONAL USE)
+# Daily chain-oi-changes-YYYY-MM-DD.csv files from Unusual Whales.
+# NEVER commit any options chain OI data files.
+# =============================================================================
+chain_oi_feed/
+chain_oi_feed/**
+
+# =============================================================================
 # 📦  MARKET DATA — PARQUET LAKE & BACKUPS
 # Raw and processed market data must not be stored in version control.
 # =============================================================================

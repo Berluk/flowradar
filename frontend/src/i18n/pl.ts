@@ -5,6 +5,7 @@ export const pl = {
     history: 'Historia',
     guide: 'Przewodnik',
     beta: 'Beta',
+    swing: 'Swing',
     apiConnected: 'API Połączone',
   },
   common: {
@@ -143,7 +144,7 @@ export const pl = {
     noiseInterpMore: '{shares} shares więcej niż Main — odfiltrowany szum był net-sprzedażowy. Main liczył to jako dystrybucję.',
   },
   ai: {
-    panelTitle: 'Analiza AI · Gemini Flash',
+    panelTitle: 'Analiza AI · Gemini 3.1 Pro',
     buttonIdle: '🤖 Analizuj z AI',
     buttonSending: 'Wysyłanie…',
     buttonAnalysing: 'Analizowanie…',
@@ -179,6 +180,57 @@ export const pl = {
     errorDuplicate: '{sym} jest już na watchliście',
     errorInvalid: 'Nieprawidłowy ticker (tylko litery, 1–8 znaków)',
     errorMax: 'Watchlist jest pełna (max {max} tickerów)',
+  },
+  swing: {
+    title: 'Swing Trading',
+    subtitle: 'Skaner Anomalii OI · Opcje + Confluencja Dark Pool · 2–14 DTE',
+    uploadTitle: 'Wgraj Nowy CSV',
+    uploadHint: 'chain-oi-changes-YYYY-MM-DD.csv',
+    uploadAndScan: 'Wgraj i Skanuj',
+    diskFilesTitle: 'Ostatnie Pliki OI Chain',
+    diskFilesEmpty: 'Brak plików — wgraj CSV aby zacząć.',
+    scanButton: 'Skanuj',
+    scanningButton: 'Skanowanie…',
+    // pasek podsumowania
+    statTotal: 'Zakwalifikowane setupy',
+    statConvergent: 'Konwergentne',
+    statDivergent: 'Dywergentne',
+    statBullish: 'Bycze nastawienie',
+    // Batch AI
+    batchTitle: 'Przegląd Rynku AI · Gemini 3.1 Pro',
+    batchButton: '🤖 Analizuj Top Setupy',
+    batchIdle: 'Kliknij "Analizuj Top Setupy", aby uzyskać makro odczyt nastawienia instytucji.',
+    // tabela
+    tableTitle: 'Zakwalifikowane Setupy OI',
+    tableHint: 'Kliknij wiersz, aby otworzyć deep-dive',
+    colTicker: 'Ticker',
+    colType: 'Typ',
+    colStrike: 'Strike',
+    colDte: 'DTE',
+    colBias: 'Nastawienie',
+    colSpike: 'Tier skoku',
+    colPremium: 'Premia',
+    colConfluence: 'Confluencja',
+    colDpBias: 'Bias DP',
+    colNetCvd: 'Net CVD',
+    noSetups: 'Brak zakwalifikowanych setupów dla tej sesji.',
+    // odznaki confluencji
+    badgeConvergent: 'KONWERGENTNY',
+    badgeDivergent: 'DYWERGENTNY',
+    badgeNoData: 'BRAK DANYCH',
+    badgeNeutralDp: 'NEUTRALNY DP',
+    // szuflada
+    drawerTitle: 'AI Deep-Dive · Gemini 3.1 Pro',
+    drawerAnalyze: '🤖 Analizuj',
+    drawerIdle: 'Kliknij Analizuj, aby uruchomić interpretację AI dla tego setupu.',
+    // szczegóły
+    detailOiSpike: 'Skok OI',
+    detailPremium: 'Premia',
+    detailBias: 'Kierunek',
+    detailDp: 'Dark Pool',
+    // flagi
+    flagEarnings: 'Blisko Wyników',
+    flagEtf: 'ETF / Indeks',
   },
 }
 

@@ -1,12 +1,12 @@
 """
-gemini_service.py — Async streaming client for Gemini Flash (AI interpretation).
+gemini_service.py — Async streaming client for Gemini 3.1 Pro (AI interpretation).
 
 Filters raw terminal logs to extract only signal-rich lines (block trades,
 anomalies, regime changes) before sending to the model, minimising token cost.
 
 Environment variables required:
     GEMINI_API_KEY — Google AI Studio API key
-    GEMINI_MODEL   — Optional override, defaults to gemini-2.0-flash
+    GEMINI_MODEL   — Optional override, defaults to gemini-3.1-pro-preview
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from google.genai import types as genai_types
 # Constants
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "gemini-2.5-flash"
+_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
 
 _SYSTEM_PROMPT = (
     "You are an advanced financial markets analyst and critical thinking partner, "

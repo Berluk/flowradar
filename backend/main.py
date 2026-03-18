@@ -32,7 +32,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.db.database import init_db
-from backend.routers import analysis, lake, history, analysis_beta, lake_beta, market_quotes, ai_analysis
+from backend.routers import analysis, lake, history, analysis_beta, lake_beta, market_quotes, ai_analysis, oi_swing
 
 
 @asynccontextmanager
@@ -79,6 +79,7 @@ app.include_router(analysis_beta.router)
 app.include_router(lake_beta.router)
 app.include_router(market_quotes.router)
 app.include_router(ai_analysis.router)
+app.include_router(oi_swing.router)
 
 
 

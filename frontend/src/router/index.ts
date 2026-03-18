@@ -4,6 +4,7 @@ import LegacyView from '../views/LegacyView.vue'
 import HistoryView from '../views/HistoryView.vue'
 import GuideView from '../views/GuideView.vue'
 import BetaView from '../views/BetaView.vue'
+import SwingView from '../views/SwingView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -13,6 +14,7 @@ const router = createRouter({
     { path: '/legacy',  component: LegacyView },
     { path: '/history', component: HistoryView },
     { path: '/guide',   component: GuideView },
+    { path: '/swing',   component: SwingView },
   ],
 })
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * AiPanel.vue — Manual-trigger AI interpretation panel powered by Gemini Flash.
+ * AiPanel.vue — Manual-trigger AI interpretation panel powered by Gemini 3.1 Pro.
  *
  * Props:
  *   ticker      — Stock ticker symbol

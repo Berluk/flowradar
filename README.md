@@ -2,6 +2,15 @@
 
 Institutional flow scanner built on raw dark pool EOD reports (daily CSV files). The system detects the moment large institutions **begin building or closing positions** — not intraday scalping, but swing and positional signals.
 
+The platform now includes two complementary analytical pipelines:
+
+| Pipeline | Input | Signal |
+|---|---|---|
+| **Whale Pool** | Dark pool EOD CSV | CVD regime + block flow accumulation |
+| **OI Swing Scanner** | Options chain OI-change CSV | Institutional options positioning + DP confluence |
+
+---
+
 ## Requirements
 
 ```bash
@@ -79,9 +88,83 @@ A pre-merge backup is created in `backups/` before every ingest. Backups older t
 
 ---
 
-## 🤖 AI Interpretation (Gemini Flash)
+## OI Swing Scanner
 
-After running a whale analysis you can request an AI-powered interpretation of the results directly from the dashboard. The feature uses **Google Gemini 2.0 Flash** via the official `google-genai` SDK.
+The OI Swing Scanner is a second analytical layer that processes the daily **options chain OI-change report** (`chain-oi-changes-YYYY-MM-DD.csv`) from Unusual Whales. It detects abnormal Open Interest spikes on near-term contracts (2–14 DTE) and fuses the signal with the Dark Pool lake for full confluence analysis.
+
+### Pipeline
+
+```
+chain-oi-changes-YYYY-MM-DD.csv
+        ↓  oi_swing_scanner.py
+  Base filters: DTE 2–14 · stock_price > $10 · multi-leg < 30%
+        ↓
+  Two-tier qualification:
+    NEW_POSITION (last_oi < 100): oi_diff ≥ 2000 AND curr_oi ≥ 5000
+    EXISTING     (last_oi ≥ 100): oi_change ≥ 200% AND oi_diff ≥ 1000 AND curr_oi ≥ 5000
+        ↓
+  Derived signals: option_type · spike_tier · directional_bias · ask_ratio
+  Flags: near_earnings · is_etf
+        ↓
+  oi_confluence_service.py  (LEFT JOIN with whale_pool_lake.parquet)
+  Lookback: last 10 sessions · institutional CVD tiers ≥ $150k
+        ↓
+  Confluence status per setup:
+    CONVERGENT   — OI direction == DP direction
+    DIVERGENT    — opposite directions (still tradeable — hedge / CSP signals)
+    NEUTRAL_OI   — no ask/bid dominance in options
+    NEUTRAL_DP   — DP net CVD flat across lookback window
+    NO_DATA      — ticker absent from DP lake
+        ↓
+  POST /api/v1/swing/analyze/batch   → Gemini: Top 3-5 setups + macro read
+  POST /api/v1/swing/analyze/ticker  → Gemini: single-setup deep-dive
+```
+
+### Qualification thresholds
+
+| Parameter | Value | Rationale |
+|---|---|---|
+| DTE window | 2–14 days | Swing trade horizon only |
+| Min stock price | $10 | Exclude penny stocks |
+| Max multi-leg ratio | 30% | Filter spread/hedge noise |
+| NEW_POSITION min OI diff | 2 000 contracts | Fresh positioning signal |
+| EXISTING min OI change | 200% (×2.0) | Confirmed institutional spike |
+| Min curr_oi | 5 000 contracts | Minimum market impact threshold |
+
+### Directional bias logic
+
+| Option type | Volume condition | Bias |
+|---|---|---|
+| CALL | prev_ask_volume > prev_bid_volume | BULLISH — paying up for calls |
+| CALL | prev_bid_volume > prev_ask_volume | BEARISH — selling calls |
+| PUT | prev_ask_volume > prev_bid_volume | BEARISH — paying up for puts |
+| PUT | prev_bid_volume > prev_ask_volume | BULLISH — selling puts (bullish exposure) |
+| Any | equal volumes | NEUTRAL |
+
+### Dark Pool confluence
+
+Before the AI analysis, each setup is enriched with a `dark_pool_context` node. This queries the last 10 sessions of institutional DP flow from `whale_pool_lake.parquet` (tiers ≥ $150k) for that ticker and computes:
+
+```
+dp_computed_net_cvd = sum(institutional_intraday_tiers) + sum(dp_cvd_block)
+```
+
+Tickers absent from the lake receive `"confluence_status": "NO_DATA"` — they are **never dropped** (LEFT JOIN semantics).
+
+### AI analysis (Gemini 3.1 Pro)
+
+The AI analyst role is **Senior Quantitative Options Strategist** with hard-coded rules:
+
+- **DIVERGENT ≠ rejected trade** — model must evaluate hedge / Cash-Secured-Put interpretations
+- **No naked options** — all strategies must be risk-defined (spreads, defined-risk plays only)
+- **Execution plan required** — Option A (stock with DP-derived stop-loss) or Option B (debit/credit spread with R/R)
+- **Conviction score 1–10** — calibrated to confluence, premium size, DP footprint, flags
+
+---
+
+## 🤖 AI Interpretation (Gemini 3.1 Pro Preview)
+
+Both the Whale Pool and OI Swing pipelines use **Google Gemini 3.1 Pro Preview** (`models/gemini-3.1-pro-preview`) via the official `google-genai` SDK.
 
 ### Setup
 
@@ -90,13 +173,13 @@ After running a whale analysis you can request an AI-powered interpretation of t
 
 ```env
 GEMINI_API_KEY=your_key_here
-# Optional — override model (default: gemini-2.0-flash)
-# GEMINI_MODEL=gemini-2.0-flash
+# Optional — override model (default: models/gemini-3.1-pro-preview)
+# GEMINI_MODEL=models/gemini-2.5-pro
 ```
 
 3. Restart the backend: `uvicorn backend.main:app --reload --port 8000`
 
-### How it works
+### Whale Pool interpretation
 
 ```
 whale_pool_feed.py stdout + summary_json
@@ -108,14 +191,31 @@ whale_pool_feed.py stdout + summary_json
         ↓
   POST /api/ai/interpret  (FastAPI)
         ↓
-  Gemini Flash API  (system prompt in English)
+  Gemini 3.1 Pro (system prompt: Senior Dark Pool Analyst)
         ↓
   SSE stream → AiPanel.vue  (rendered Markdown)
         ↓
   Optional: PATCH /api/ai/save/{run_id} → SQLite
 ```
 
-**Why filter logs first?** Raw stdout from whale_pool_feed can be 100–300 lines. The filter strips tqdm progress bars, separator lines, and verbose library output, reducing the payload to ~10–30 signal-rich lines and cutting token cost by ~80%.
+### OI Swing interpretation
+
+```
+chain-oi-changes CSV
+        ↓
+  POST /api/v1/swing/scan → JSON (setups + scan_summary)
+        ↓
+  POST /api/v1/swing/analyze/batch
+  → Gemini 3.1 Pro: Top 3-5 setups · macro sentiment read · red flags
+  SSE stream → batch AI panel (Markdown)
+        ↓
+  Click row → POST /api/v1/swing/analyze/ticker
+  → Gemini 3.1 Pro: deep-dive for single setup
+  SSE stream → slide-over drawer (Markdown)
+```
+
+**Why two separate Gemini services?**  
+`gemini_service.py` and `gemini_oi_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded, replaced, or temperature-tuned independently.
 
 ### Language toggle (EN / PL)
 
@@ -124,83 +224,117 @@ The request is **always sent in English** (the system prompt is in English for o
 - `🇬🇧 English` — model responds in English (default)
 - `🇵🇱 Polish` — a translation instruction is appended to the prompt; the model responds in Polish
 
-The toggle is available directly in the AI panel header and defaults to the current app language.
+The toggle is available in all AI panel headers and defaults to the current app language.
 
 ### Manual trigger
 
-The button **🤖 Analyze with AI** appears below the flow chart after a successful analysis. It is **never triggered automatically** — you decide when to call the API.
-
-### Estimated token cost (Gemini 2.0 Flash)
-
-| Scenario | Input tokens (est.) | Output tokens | Cost |
-|---|---|---|---|
-| Typical analysis (filtered logs) | ~1 500 | ~500 | **~$0.003** |
-| Heavy analysis (many block trades) | ~3 000 | ~800 | **~$0.006** |
-| 10 analyses / day | — | — | **~$0.03–0.06 / day** |
-
-Prices based on Gemini 2.0 Flash public pricing (March 2026).
-
-### Save to history
-
-After the AI response is complete, a **Save** button appears (requires a valid `run_id`). This persists the full interpretation text to the `analysis_runs` table in SQLite under the `ai_interpretation` column.
+AI analysis buttons are **never triggered automatically** — you decide when to call the API.
 
 ---
 
-
+## Project Structure
 
 ```
 flowradar/
-├── whale_pool_feed.py          ← main script (dual-stream, tiered CVD)
-├── whale_pool_lake.parquet     ← main database (tiered schema)
-├── whale_pool_feed_legacy.py   ← legacy v1 (weighted CVD, archive only)
+├── whale_pool_feed.py              ← main script (dual-stream, tiered CVD)
+├── whale_pool_feed_legacy.py       ← legacy v1 (weighted CVD, archive only)
+├── whale_pool_feed_beta.py         ← beta engine (stricter ADV floor)
+├── whale_pool_lake.parquet         ← main DP lake (tiered schema)
 ├── whale_pool_lake_legacy.parquet
-├── bulk_udpate_db_data.py      ← bulk CSV import
-├── cleanup_charts.py           ← old chart cleanup
-├── Makefile                    ← command shortcuts
-├── pytest.ini                  ← test configuration
-├── dark_pool_feed/             ← raw CSV files (dark pool EOD reports)
-├── charts_whale/               ← main charts (whale_pool_feed.py)
-├── charts_whale_legacy/        ← legacy v1 charts
-├── backups/                    ← automatic lake backups
+├── whale_pool_lake_beta.parquet
+├── oi_swing_scanner.py             ← OI anomaly scanner (2–14 DTE, two-tier)
+├── oi_confluence_service.py        ← LEFT JOIN enrichment with DP lake
+├── lake_integrity.py               ← integrity checker (runs after every upload)
+├── bulk_udpate_db_data.py          ← bulk CSV import
+├── cleanup_charts.py               ← old chart cleanup
+├── Makefile                        ← command shortcuts
+├── pytest.ini                      ← test configuration
+│
+├── dark_pool_feed/                 ← raw DP CSVs (dp-eod-report-YYYY-MM-DD.csv)
+├── chain_oi_feed/                  ← OI chain CSVs (chain-oi-changes-YYYY-MM-DD.csv)
+├── charts_whale/                   ← main charts
+├── charts_whale_legacy/
+├── charts_whale_beta/
+├── backups/                        ← automatic lake backups
+│
 ├── backend/
-│   ├── main.py                 ← FastAPI app entry point
-│   ├── .env                    ← secrets (GEMINI_API_KEY etc.) — never commit
+│   ├── main.py                     ← FastAPI app entry point
+│   ├── .env                        ← secrets (GEMINI_API_KEY etc.) — never commit
 │   ├── requirements.txt
 │   ├── routers/
-│   │   ├── analysis.py         ← SSE analysis endpoints
-│   │   ├── ai_analysis.py      ← POST /api/ai/interpret · PATCH /api/ai/save
+│   │   ├── analysis.py             ← SSE: whale pool main
+│   │   ├── analysis_beta.py        ← SSE: beta engine
+│   │   ├── ai_analysis.py          ← POST /api/ai/interpret · PATCH /api/ai/save
+│   │   ├── oi_swing.py             ← POST /api/v1/swing/scan|analyze/*
+│   │   ├── lake.py                 ← universal lake upload (all 3 lakes)
+│   │   ├── lake_beta.py
 │   │   ├── history.py
-│   │   └── lake.py
+│   │   └── market_quotes.py
 │   ├── services/
 │   │   ├── whale_main_service.py
-│   │   ├── gemini_service.py   ← Gemini Flash streaming client + log filter
-│   │   └── …
+│   │   ├── whale_legacy_service.py
+│   │   ├── whale_beta_service.py
+│   │   ├── gemini_service.py       ← Gemini 3.1 Pro · Whale Pool analyst
+│   │   ├── gemini_oi_service.py    ← Gemini 3.1 Pro · Options Strategist
+│   │   ├── lake_ingestion.py       ← stream_all_lakes() — upload invariant
+│   │   └── market_quotes_service.py
 │   └── models/
-│       └── analysis_run.py     ← SQLAlchemy model (includes ai_interpretation col)
-├── frontend/
-│   └── src/
-│       ├── components/
-│       │   ├── AiPanel.vue     ← AI interpretation panel (EN/PL toggle)
-│       │   └── …
-│       ├── i18n/
-│       │   ├── en.ts           ← English translations (includes ai.* keys)
-│       │   └── pl.ts           ← Polish translations (includes ai.* keys)
-│       └── stores/
-│           └── analysisStore.ts ← includes aiInterpretation state
-└── tests/
-    ├── conftest.py             ← shared fixtures (CSV builders)
-    ├── test_gemini_service.py  ← 24 unit tests for AI service
-    ├── main/
-    │   └── test_whale_pool_feed.py      ← 65 tests for the main script
-    └── legacy/
-        └── test_whale_pool_feed_legacy.py  ← 29 tests for legacy
+│       └── analysis_run.py         ← SQLAlchemy model (ai_interpretation col)
+│
+├── frontend/src/
+│   ├── views/
+│   │   ├── MainView.vue            ← Whale Pool main
+│   │   ├── BetaView.vue
+│   │   ├── LegacyView.vue
+│   │   ├── HistoryView.vue
+│   │   ├── GuideView.vue
+│   │   └── SwingView.vue           ← OI Swing Scanner (upload · table · drawer)
+│   ├── stores/
+│   │   ├── analysisStore.ts
+│   │   ├── betaStore.ts
+│   │   ├── marketQuotesStore.ts
+│   │   ├── watchlistStore.ts
+│   │   └── swingStore.ts           ← scan state · batch AI · drawer · ticker AI
+│   ├── components/
+│   │   ├── AiPanel.vue             ← Whale Pool AI panel
+│   │   ├── CsvUpload.vue
+│   │   ├── LiveTerminal.vue
+│   │   └── …
+│   ├── composables/
+│   │   ├── useSSE.ts
+│   │   └── useMoodColor.ts
+│   └── i18n/
+│       ├── en.ts                   ← includes swing.* keys
+│       └── pl.ts
+│
+├── tests/
+│   ├── conftest.py                 ← shared DP CSV fixtures
+│   ├── test_gemini_service.py      ← 24 tests · Whale Pool AI service
+│   ├── main/
+│   │   └── test_whale_pool_feed.py      ← 65 tests · main engine
+│   ├── legacy/
+│   │   └── test_whale_pool_feed_legacy.py ← 29 tests · legacy engine
+│   ├── integration/
+│   │   ├── test_lake_calendar_integrity.py
+│   │   ├── test_lake_completeness.py
+│   │   └── test_lake_data_quality.py
+│   └── swing/
+│       ├── conftest.py             ← OI CSV fixtures · minimal lake fixture
+│       ├── test_oi_swing_scanner.py     ← 64 tests · scanner pipeline
+│       ├── test_oi_confluence_service.py ← 42 tests · LEFT JOIN + confluence
+│       ├── test_gemini_oi_service.py    ← 25 tests · OI AI service
+│       └── test_oi_swing_router.py      ← 22 tests · HTTP contract (3 endpoints)
+│
+└── scripts/
+    ├── fix_phantom_date.py         ← remove phantom dates (dry-run / --apply)
+    └── sync_legacy_lake.py         ← sync legacy lake from dark_pool_feed/
 ```
 
 ---
 
 ## Workflow
 
-### Step 1 — Load a new CSV file
+### Step 1 — Load a new dark pool CSV
 
 ```bash
 make feed FILE=dark_pool_feed/dp-eod-report-2026-03-14.csv
@@ -212,33 +346,49 @@ or directly:
 python whale_pool_feed.py --update_file dark_pool_feed/dp-eod-report-2026-03-14.csv
 ```
 
-### Step 2 — Analyse a ticker
+### Step 2 — Analyse a ticker (Whale Pool)
 
 ```bash
 make scan TICKER=NOW
 make scan TICKER=NVDA MIN_DOM=10
 ```
 
-or directly:
+### Step 3 — OI Swing Scan (via UI)
+
+1. Download the daily `chain-oi-changes-YYYY-MM-DD.csv` from Unusual Whales
+2. Open the **Swing** tab in the FlowRadar UI
+3. Upload the CSV → scanner qualifies setups and enriches with DP confluence
+4. Click **Analyze Top Setups** for a Gemini macro overview
+5. Click any row to open the deep-dive drawer for a single setup
+
+Or directly via API:
 
 ```bash
-python whale_pool_feed.py NOW
-python whale_pool_feed.py TICKER=NOW        # both forms work
+# Scan and get JSON
+curl -X POST http://localhost:8000/api/v1/swing/scan \
+  -F "file=@chain_oi_feed/chain-oi-changes-2026-03-16.csv"
+
+# Batch AI overview (SSE)
+curl -X POST http://localhost:8000/api/v1/swing/analyze/batch \
+  -H "Content-Type: application/json" \
+  -d '{"setups": [...], "locale": "en"}'
 ```
 
 ### Bulk import of full history
 
 ```bash
 make build        # all CSVs → whale_pool_lake.parquet (main)
-make buildall     # all CSVs → both lakes (main + legacy)
+make buildall     # all CSVs → all three lakes (main + legacy + beta)
 ```
 
 ### Tests
 
 ```bash
-python -m pytest tests/           # all tests
-python -m pytest tests/main/      # main script only
-python -m pytest tests/legacy/    # legacy only
+python -m pytest tests/              # all tests (153 swing + 118 existing)
+python -m pytest tests/main/         # main engine only
+python -m pytest tests/legacy/       # legacy only
+python -m pytest tests/swing/        # OI scanner + confluence + AI + router
+python -m pytest -m "not integration" # skip lake file tests
 ```
 
 ---
@@ -258,7 +408,6 @@ make buildall
 # Legacy v1 (archive)
 make legacy_feed FILE=...
 make legacy_scan TICKER=XYZ
-
 
 # Chart cleanup (keeps last 2 per ticker)
 make clean
@@ -322,3 +471,6 @@ make clean
 - `MIN_DOM` (default 15%) — Dark Pool dominance threshold below which the signal is treated as noise. For small-cap stocks lower to 10%.
 - `CVD Block` with limited history can be distorted by one-off blocks — look for a **multi-day trend**, not a single session.
 - **Dynamic calibration** shown in the tear sheet displays the currently active thresholds for the analysed ticker — worth checking before interpreting signals.
+- **OI Swing Scanner lookback** (default 10 sessions) — the DP confluence window. Increase to 15–20 for thinly traded names to accumulate enough signal.
+- **DIVERGENT setups** — do not dismiss them. A BEARISH DP + CALL OI spike often indicates covered-call writing (bearish hedge, not directional bet). The Gemini analyst is instructed to evaluate this before drawing conclusions.
+- **`chain_oi_feed/` is gitignored** — Unusual Whales OI chain data is paid/personal. Never commit it.

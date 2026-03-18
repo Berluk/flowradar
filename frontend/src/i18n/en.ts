@@ -5,6 +5,7 @@ export const en = {
     history: 'History',
     guide: 'Guide',
     beta: 'Beta',
+    swing: 'Swing',
     apiConnected: 'API Connected',
   },
   common: {
@@ -143,7 +144,7 @@ export const en = {
     noiseInterpMore: '{shares} shares more than Main — filtered-out noise was net-selling. Main counted it as distribution.',
   },
   ai: {
-    panelTitle: 'AI Analysis · Gemini Flash',
+    panelTitle: 'AI Analysis · Gemini 3.1 Pro',
     buttonIdle: '🤖 Analyze with AI',
     buttonSending: 'Sending…',
     buttonAnalysing: 'Analysing…',
@@ -179,6 +180,57 @@ export const en = {
     errorDuplicate: '{sym} is already in your watchlist',
     errorInvalid: 'Invalid ticker (letters only, 1–8 characters)',
     errorMax: 'Watchlist is full (max {max} tickers)',
+  },
+  swing: {
+    title: 'Swing Trading',
+    subtitle: 'OI Anomaly Scanner · Options Flow + Dark Pool Confluence · 2–14 DTE',
+    uploadTitle: 'Upload New CSV',
+    uploadHint: 'chain-oi-changes-YYYY-MM-DD.csv',
+    uploadAndScan: 'Upload & Scan',
+    diskFilesTitle: 'Recent OI Chain Files',
+    diskFilesEmpty: 'No files yet — upload a CSV to get started.',
+    scanButton: 'Scan',
+    scanningButton: 'Scanning…',
+    // summary bar
+    statTotal: 'Qualified setups',
+    statConvergent: 'Convergent',
+    statDivergent: 'Divergent',
+    statBullish: 'Bullish bias',
+    // batch AI
+    batchTitle: 'AI Market Overview · Gemini 3.1 Pro',
+    batchButton: '🤖 Analyze Top Setups',
+    batchIdle: 'Click "Analyze Top Setups" to get a macro sentiment read on today\'s OI flow.',
+    // table
+    tableTitle: 'Qualified OI Setups',
+    tableHint: 'Click a row to open deep-dive',
+    colTicker: 'Ticker',
+    colType: 'Type',
+    colStrike: 'Strike',
+    colDte: 'DTE',
+    colBias: 'Bias',
+    colSpike: 'Spike tier',
+    colPremium: 'Premium',
+    colConfluence: 'Confluence',
+    colDpBias: 'DP Bias',
+    colNetCvd: 'Net CVD',
+    noSetups: 'No setups qualified for today\'s session.',
+    // confluence badges
+    badgeConvergent: 'CONVERGENT',
+    badgeDivergent: 'DIVERGENT',
+    badgeNoData: 'NO DATA',
+    badgeNeutralDp: 'NEUTRAL DP',
+    // drawer
+    drawerTitle: 'AI Deep-Dive · Gemini 3.1 Pro',
+    drawerAnalyze: '🤖 Analyze',
+    drawerIdle: 'Click Analyze to start deep-dive interpretation for this setup.',
+    // detail labels
+    detailOiSpike: 'OI Spike',
+    detailPremium: 'Premium',
+    detailBias: 'Directional Bias',
+    detailDp: 'Dark Pool',
+    // flags
+    flagEarnings: 'Near Earnings',
+    flagEtf: 'ETF / Index',
   },
 }
 

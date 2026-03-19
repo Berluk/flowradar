@@ -1,9 +1,10 @@
 """
-oi_swing_scanner.py — Short-Term OI Anomaly Scanner for Swing Trading
+oi_swing_scanner.py — Mid-Term OI Anomaly Scanner (Premium Selling Focus)
 
 Scans daily option chain OI-change CSV reports (chain-oi-changes-YYYY-MM-DD.csv)
-for abnormal Open Interest spikes on near-term contracts (DTE 2–14 days) that may
-signal institutional directional positioning ahead of a short-term swing move.
+for abnormal Open Interest spikes on mid-term contracts (DTE 30–45 days) that may
+signal institutional positioning suitable for premium-selling strategies (credit
+spreads, cash-secured puts, covered calls).
 
 DESIGN PHILOSOPHY — FULL ISOLATION:
     This module has ZERO coupling to whale_pool_feed.py or any other FlowRadar
@@ -18,15 +19,17 @@ TWO-TIER QUALIFICATION LOGIC:
     │  NEW_POSITION    │ last_oi < 100          │ oi_diff_plain >= 2 000       │
     │                  │                        │ AND curr_oi   >= 5 000       │
     ├──────────────────┼────────────────────────┼──────────────────────────────┤
-    │  EXISTING        │ last_oi >= 100         │ oi_change     >= 2.0 (200%)  │
+    │  EXISTING        │ last_oi >= 100         │ oi_change     >= 1.5 (150%)  │
     │                  │                        │ AND oi_diff_plain >= 1 000   │
     │                  │                        │ AND curr_oi   >= 5 000       │
     └─────────────────────────────────────────────────────────────────────────┘
-    Note: oi_change is a multiplier in the source CSV (2.0 = 200% increase,
-    meaning curr_oi / last_oi - 1 = 2.0, so curr_oi tripled from last_oi).
+    Note: oi_change is a multiplier in the source CSV (1.5 = 150% increase,
+    meaning curr_oi is 2.5× last_oi). The threshold is lower than the short-term
+    scanner because the 30-45 DTE OI base is larger — waiting for a 200% spike
+    would filter out too many valid mid-term institutional builds.
 
 QUALITY FILTERS applied before qualification (all conditions must pass):
-    1. DTE:       2 <= dte <= 14                         (swing window only)
+    1. DTE:       30 <= dte <= 45                        (mid-term positioning window)
     2. Price:     stock_price > $10                      (exclude penny stocks)
     3. Multi-leg: prev_multi_leg_volume / (prev_vol + 1) < 30%
                   → filters out options dominated by spread/hedge activity,
@@ -67,8 +70,8 @@ import polars as pl
 # Qualification thresholds
 # ---------------------------------------------------------------------------
 
-MIN_DTE: int = 2
-MAX_DTE: int = 14
+MIN_DTE: int = 30
+MAX_DTE: int = 45
 MIN_STOCK_PRICE: float = 10.0
 MAX_MULTI_LEG_RATIO: float = 0.30
 
@@ -78,7 +81,7 @@ NEW_POSITION_MIN_DIFF: int = 2_000
 NEW_POSITION_MIN_CURR_OI: int = 5_000
 
 # Tier 2 — Existing positions (last_oi >= ceiling)
-EXISTING_MIN_OI_CHANGE: float = 2.0    # multiplier: 2.0 == 200% spike
+EXISTING_MIN_OI_CHANGE: float = 1.5    # multiplier: 1.5 == 150% spike
 EXISTING_MIN_DIFF: int = 1_000
 EXISTING_MIN_CURR_OI: int = 5_000
 
@@ -223,7 +226,7 @@ def _apply_base_filters(df: pl.DataFrame) -> pl.DataFrame:
 
     Three independent filters applied in a single vectorised pass:
 
-    1. DTE window   : 2 <= dte <= 14  (swing-trade horizon only)
+    1. DTE window   : 30 <= dte <= 45  (mid-term positioning window — premium selling horizon)
     2. Price floor  : stock_price > $10  (removes penny stocks and micro-caps
                       where OI spikes are retail/binary-event speculation)
     3. Multi-leg cap: prev_multi_leg_volume / (prev_vol + 1) < 30%
@@ -467,12 +470,12 @@ def _qualify_setups(df: pl.DataFrame) -> pl.DataFrame:
 
     EXISTING tier (last_oi >= NEW_POSITION_LAST_OI_CEILING):
         Standard spike detection requiring:
-          • oi_change     >= EXISTING_MIN_OI_CHANGE (2.0 = 200% spike)
+          • oi_change     >= EXISTING_MIN_OI_CHANGE (1.5 = 150% spike)
           • oi_diff_plain >= EXISTING_MIN_DIFF (1 000 contracts)
           • curr_oi       >= EXISTING_MIN_CURR_OI (5 000 contracts)
 
     A secondary filter on spike_tier IS NOT NULL implicitly removes any rows
-    where oi_change is below all tier thresholds (e.g. oi_change = 1.8 with
+    where oi_change is below all tier thresholds (e.g. oi_change = 1.2 with
     last_oi >= 100 would have spike_tier = null and be excluded).
 
     Args:
@@ -579,10 +582,7 @@ def scan_oi_anomalies(
         pl.DataFrame: All qualified OI anomaly setups for the session,
             sorted by absolute OI change magnitude (oi_diff_plain) descending.
             Returns an empty DataFrame with correct schema when no setups qualify.
-
-    Example:
-        >>> df = scan_oi_anomalies("chain-oi-changes-2026-03-16.csv")
-        >>> print(df.shape)  # (n_setups, 25)
+            Only contracts within the 30–45 DTE mid-term window are included.
     """
     resolved_date = scan_date or _parse_scan_date(csv_path)
 
@@ -681,6 +681,53 @@ def setup_to_json(row: dict[str, Any]) -> dict[str, Any]:
             "is_etf_or_index": row.get("is_etf"),
         },
     }
+
+
+def scan_ticker_all(
+    csv_path: str,
+    ticker: str,
+    scan_date: str | None = None,
+) -> pl.DataFrame:
+    """
+    Returns all DTE 30–45 contracts for a specific ticker without spike qualification.
+
+    Unlike ``scan_oi_anomalies()``, which filters only confirmed anomaly spikes,
+    this function applies base filters (DTE window, price floor, multi-leg cap)
+    only — skipping spike-tier qualification thresholds entirely.  Returns the
+    complete mid-term OI picture for the requested stock, including contracts whose
+    oi_change is below the anomaly threshold but still worth reviewing.
+
+    Used by the Ticker Search feature — a targeted single-stock lookup that shows
+    the full DTE 30–45 chain rather than just the qualified spike rows.
+
+    Args:
+        csv_path (str): Path to chain-oi-changes-YYYY-MM-DD.csv.
+        ticker (str): Ticker symbol to search for (case-insensitive).
+        scan_date (str | None): Override scan date as YYYY-MM-DD string.
+            Auto-detected from filename or CSV content when None.
+
+    Returns:
+        pl.DataFrame: All DTE 30–45 contracts for the ticker, sorted by strike
+            ascending then option_type.  Returns an empty DataFrame with the
+            correct output schema if the ticker has no contracts in the window.
+    """
+    resolved_date = scan_date or _parse_scan_date(csv_path)
+
+    raw = _load_raw(csv_path)
+    filtered = _apply_base_filters(raw)
+    enriched = _add_derived_columns(filtered, resolved_date)
+
+    ticker_upper = ticker.strip().upper()
+    ticker_df = enriched.filter(pl.col("underlying_symbol") == ticker_upper)
+
+    if ticker_df.is_empty():
+        # Return empty DataFrame with the correct output schema
+        return _select_output_columns(enriched.head(0))
+
+    return (
+        _select_output_columns(ticker_df)
+        .sort(["strike", "option_type"])
+    )
 
 
 def scan_summary(df: pl.DataFrame) -> dict[str, Any]:

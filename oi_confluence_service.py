@@ -45,6 +45,31 @@ CONFLUENCE STATUS VALUES:
     NEUTRAL_DP   — DP net CVD is flat across the lookback window
     NO_DATA      — ticker has zero sessions in lake within lookback window
 
+DUAL-STREAM BIAS NOTE:
+    The DP signal is decomposed into two independent sub-signals that can and do
+    diverge in practice:
+
+        dp_block_bias_label
+            Bias from VWAP block crossings only (DP_CVD_Block, i.e. dp_block_cvd_sum).
+            This matches the primary headline signal reported by whale_pool_feed.py
+            ("net block buy volume").  Positive block CVD despite negative price
+            action = stealth accumulation / absorption.  This is what the Whale Pool
+            UI shows as its "bullish" headline when price is falling.
+
+        dp_intraday_bias_label
+            Bias from the four institutional intraday tiers (>= $150k) only.
+            Captures the directional flow of large but non-block DP prints.
+
+        dp_bias_label  (primary — used for CONVERGENT/DIVERGENT classification)
+            Net of both streams: dp_computed_net_cvd = intraday_inst + block.
+            When block is bullish but intraday is strongly bearish, this net may
+            flip to BEARISH even though the Whale Pool block headline reads BULLISH.
+
+        dp_internal_divergence  (bool)
+            True when dp_block_bias_label != dp_intraday_bias_label AND neither is
+            NEUTRAL.  Flags the exact scenario that causes apparent conflicts between
+            the Swing scanner DP read and the Whale Pool block-headline read.
+
 OUTPUT SHAPE per setup (added node):
     {
       ...original OI setup fields...,
@@ -57,22 +82,33 @@ OUTPUT SHAPE per setup (added node):
         "first_session_in_window":         "2026-03-05",
         "last_session_in_window":          "2026-03-16",
         "dp_bias_label":                   "BEARISH",
-        "dp_computed_net_cvd":             -1250000.0,
-        "dp_intraday_cvd_institutional":   -800000.0,
-        "dp_block_cvd_sum":                -450000.0,
-        "dp_block_buy_vol":                120000,
-        "dp_block_sell_vol":               890000,
+        "dp_block_bias_label":             "BULLISH",
+        "dp_intraday_bias_label":          "BEARISH",
+        "dp_internal_divergence":          true,
+        "dp_computed_net_cvd":             -596643.0,
+        "dp_intraday_cvd_institutional":   -1117962.0,
+        "dp_block_cvd_sum":                521319.0,
+        "dp_block_net_vol":                521319,
+        "dp_block_buy_vol":                602419,
+        "dp_block_sell_vol":               81100,
         "dp_total_vol":                    45000000,
-        "dp_whale_trades":                 45
+        "dp_whale_trades":                 2
       }
     }
 """
 
 from __future__ import annotations
 
+import math
+import logging
 from typing import Any
 
 import polars as pl
+import yfinance as yf
+
+from opex_calendar import get_opex_context
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Lake column names (sourced from whale_pool_lake.parquet schema inspection)
@@ -161,14 +197,17 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
     Aggregates per-session lake rows into one summary row per ticker.
 
     Computes:
-        - dp_sessions_count   : actual sessions found in window
-        - dp_first/last_date  : calendar span of the window
-        - dp_intraday_cvd_institutional : sum of four institutional intraday tiers
-        - dp_block_cvd_sum    : sum of VWAP block CVD
-        - dp_computed_net_cvd : intraday_inst + block (primary DP signal)
-        - dp_block_buy/sell_vol : raw block volume breakdown
-        - dp_total_vol        : gross DP volume
-        - dp_whale_trades     : total whale-trade-count events
+        - dp_sessions_count              : actual sessions found in window
+        - dp_first/last_date             : calendar span of the window
+        - dp_intraday_cvd_institutional  : sum of four institutional intraday tiers
+        - dp_block_cvd_sum               : sum of VWAP block CVD
+        - dp_computed_net_cvd            : intraday_inst + block (primary DP signal)
+        - dp_block_net_vol               : dp_block_buy_vol - dp_block_sell_vol
+                                           (block net share accumulation — primary
+                                           signal used by whale_pool_feed.py headline)
+        - dp_block_buy/sell_vol          : raw block volume breakdown
+        - dp_total_vol                   : gross DP volume
+        - dp_whale_trades                : total whale-trade-count events
 
     Args:
         windowed (pl.DataFrame): Output of _load_lake_window().
@@ -202,10 +241,15 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
             ]
         )
         .with_columns(
-            (
-                pl.col("dp_intraday_cvd_institutional")
-                + pl.col("dp_block_cvd_sum")
-            ).alias("dp_computed_net_cvd")
+            [
+                (
+                    pl.col("dp_intraday_cvd_institutional")
+                    + pl.col("dp_block_cvd_sum")
+                ).alias("dp_computed_net_cvd"),
+                (
+                    pl.col("dp_block_buy_vol") - pl.col("dp_block_sell_vol")
+                ).alias("dp_block_net_vol"),
+            ]
         )
     )
 
@@ -214,27 +258,58 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
 
 def _add_dp_bias(agg: pl.DataFrame) -> pl.DataFrame:
     """
-    Adds ``dp_bias_label`` column based on the sign of ``dp_computed_net_cvd``.
+    Adds bias label columns based on three independent CVD signals.
 
-    A ``_BIAS_NEUTRAL_FLOOR`` guard prevents labelling statistical noise or
-    very low-activity tickers as directional — values within the floor are
-    marked NEUTRAL regardless of sign.
+    Three bias columns are produced:
+        dp_block_bias_label    — sign of dp_block_cvd_sum (block crossings only).
+                                 Matches the headline signal in whale_pool_feed.py.
+        dp_intraday_bias_label — sign of dp_intraday_cvd_institutional (>=150k tiers).
+        dp_bias_label          — sign of dp_computed_net_cvd (block + intraday combined).
+                                 Used for CONVERGENT / DIVERGENT classification.
+
+    A ``_BIAS_NEUTRAL_FLOOR`` guard prevents labelling statistical noise as
+    directional — values within the floor are marked NEUTRAL regardless of sign.
+
+    An additional boolean column ``dp_internal_divergence`` is set to True when
+    dp_block_bias_label disagrees with dp_intraday_bias_label and neither is
+    NEUTRAL.  This flag captures the "Whale Pool says BULLISH but Confluence says
+    BEARISH" scenario: blocks are accumulating while intraday flow distributes (or
+    vice-versa), which is a structurally significant institutional pattern.
 
     Args:
         agg (pl.DataFrame): Output of _aggregate_window().
 
     Returns:
-        pl.DataFrame: Same DataFrame with dp_bias_label (Utf8) added.
+        pl.DataFrame: Same DataFrame with four new columns added.
     """
-    net = pl.col("dp_computed_net_cvd")
-    return agg.with_columns(
-        pl.when(net > _BIAS_NEUTRAL_FLOOR)
-        .then(pl.lit("BULLISH"))
-        .when(net < -_BIAS_NEUTRAL_FLOOR)
-        .then(pl.lit("BEARISH"))
-        .otherwise(pl.lit("NEUTRAL"))
-        .alias("dp_bias_label")
+    floor = _BIAS_NEUTRAL_FLOOR
+
+    def _bias_expr(col_name: str) -> pl.Expr:
+        col = pl.col(col_name)
+        return (
+            pl.when(col > floor).then(pl.lit("BULLISH"))
+            .when(col < -floor).then(pl.lit("BEARISH"))
+            .otherwise(pl.lit("NEUTRAL"))
+        )
+
+    agg = agg.with_columns(
+        [
+            _bias_expr("dp_block_cvd_sum").alias("dp_block_bias_label"),
+            _bias_expr("dp_intraday_cvd_institutional").alias("dp_intraday_bias_label"),
+            _bias_expr("dp_computed_net_cvd").alias("dp_bias_label"),
+        ]
     )
+
+    # Internal divergence: block and intraday point in opposite directions.
+    agg = agg.with_columns(
+        (
+            (pl.col("dp_block_bias_label") != pl.col("dp_intraday_bias_label"))
+            & (pl.col("dp_block_bias_label") != pl.lit("NEUTRAL"))
+            & (pl.col("dp_intraday_bias_label") != pl.lit("NEUTRAL"))
+        ).alias("dp_internal_divergence")
+    )
+
+    return agg
 
 
 def _compute_confluence_status(
@@ -292,9 +367,13 @@ def _build_no_data_context(scan_date: str, lookback_sessions: int) -> dict[str, 
         "first_session_in_window": None,
         "last_session_in_window": None,
         "dp_bias_label": None,
+        "dp_block_bias_label": None,
+        "dp_intraday_bias_label": None,
+        "dp_internal_divergence": None,
         "dp_computed_net_cvd": None,
         "dp_intraday_cvd_institutional": None,
         "dp_block_cvd_sum": None,
+        "dp_block_net_vol": None,
         "dp_block_buy_vol": None,
         "dp_block_sell_vol": None,
         "dp_total_vol": None,
@@ -334,12 +413,20 @@ def _build_dp_context(
         "scan_date": scan_date,
         "first_session_in_window": dp_row.get("dp_first_date"),
         "last_session_in_window": dp_row.get("dp_last_date"),
+        # Primary net bias (intraday_inst + block) — used for CONVERGENT/DIVERGENT
         "dp_bias_label": dp_bias,
+        # Sub-stream biases — expose the split that Whale Pool uses as headline
+        "dp_block_bias_label": dp_row.get("dp_block_bias_label"),
+        "dp_intraday_bias_label": dp_row.get("dp_intraday_bias_label"),
+        # True when block and intraday streams point in opposite directions
+        "dp_internal_divergence": bool(dp_row.get("dp_internal_divergence") or False),
         "dp_computed_net_cvd": _round_or_none(dp_row.get("dp_computed_net_cvd"), 2),
         "dp_intraday_cvd_institutional": _round_or_none(
             dp_row.get("dp_intraday_cvd_institutional"), 2
         ),
         "dp_block_cvd_sum": _round_or_none(dp_row.get("dp_block_cvd_sum"), 2),
+        # Block share accumulation net (buy_vol - sell_vol) — direct Whale Pool headline metric
+        "dp_block_net_vol": _int_or_none(dp_row.get("dp_block_net_vol")),
         "dp_block_buy_vol": _int_or_none(dp_row.get("dp_block_buy_vol")),
         "dp_block_sell_vol": _int_or_none(dp_row.get("dp_block_sell_vol")),
         "dp_total_vol": _int_or_none(dp_row.get("dp_total_vol")),
@@ -384,6 +471,73 @@ def _int_or_none(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# Spot price fetching
+# ---------------------------------------------------------------------------
+
+
+def _fetch_spot_prices(tickers: list[str]) -> dict[str, float | None]:
+    """
+    Fetches the most recent market spot price for each ticker via yfinance.
+
+    Uses a single batch ``yf.download`` call for efficiency (one HTTP request
+    for all tickers). Falls back to ``fast_info.last_price`` per-ticker for
+    any symbol that returns NaN from the batch (e.g. during pre/post-market,
+    or on holidays).  Returns ``None`` for any ticker that cannot be resolved.
+
+    Args:
+        tickers (list[str]): Stock ticker symbols to fetch prices for.
+
+    Returns:
+        dict[str, float | None]: Mapping ticker → current spot price (2dp),
+            or None if the price could not be fetched from any source.
+    """
+    if not tickers:
+        return {}
+
+    prices: dict[str, float | None] = {t: None for t in tickers}
+
+    try:
+        df = yf.download(
+            tickers=tickers,
+            period="5d",
+            interval="1d",
+            progress=False,
+            auto_adjust=True,
+        )
+
+        for ticker in tickers:
+            try:
+                # Single-ticker download → flat columns; multi-ticker → MultiIndex
+                if len(tickers) == 1:
+                    series = df["Close"].dropna()
+                else:
+                    series = df[("Close", ticker)].dropna()
+
+                if not series.empty:
+                    val = float(series.iloc[-1])
+                    if not math.isnan(val):
+                        prices[ticker] = round(val, 2)
+            except (KeyError, IndexError):
+                pass  # fall through to fast_info below
+
+    except Exception as exc:
+        logger.warning("yfinance batch download failed: %s — falling back to fast_info", exc)
+
+    # fast_info fallback for any ticker still missing a price
+    for ticker in tickers:
+        if prices[ticker] is None:
+            try:
+                fi = yf.Ticker(ticker).fast_info
+                val = fi.last_price
+                if val is not None:
+                    prices[ticker] = round(float(val), 2)
+            except Exception as exc:
+                logger.warning("fast_info fallback failed for %s: %s", ticker, exc)
+
+    return prices
 
 
 # ---------------------------------------------------------------------------
@@ -450,6 +604,10 @@ def enrich_with_dp_context(
     tickers = list({s.get("underlying_symbol") or s.get("ticker") for s in oi_setups})
     tickers = [t for t in tickers if t]  # drop None
 
+    # Fetch current spot prices for all tickers in a single batch call.
+    # This runs once regardless of how many setups share the same ticker.
+    spot_prices = _fetch_spot_prices(tickers)
+
     # Single Parquet read + window filter
     windowed = _load_lake_window(lake_path, tickers, resolved_date, lookback_sessions)
 
@@ -461,6 +619,10 @@ def enrich_with_dp_context(
     dp_lookup: dict[str, dict[str, Any]] = {
         row[_TICKER_COL]: row for row in agg.to_dicts()
     }
+
+    # OpEx context is scan-date-scoped (same for every setup in this batch).
+    # Compute once and attach to all setups — avoids repeated date arithmetic.
+    opex_ctx = get_opex_context(resolved_date)
 
     # Enrich each setup with LEFT JOIN semantics
     enriched: list[dict[str, Any]] = []
@@ -474,7 +636,12 @@ def enrich_with_dp_context(
         else:
             context = _build_dp_context(dp_row, oi_bias, resolved_date, lookback_sessions)
 
-        enriched.append({**setup, "dark_pool_context": context})
+        enriched.append({
+            **setup,
+            "current_spot_price": spot_prices.get(ticker),
+            "dark_pool_context": context,
+            "opex_context": opex_ctx,
+        })
 
     return enriched
 

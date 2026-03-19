@@ -18,13 +18,24 @@ export interface AvailableFile {
 
 export interface DarkPoolContext {
   confluence_status: 'CONVERGENT' | 'DIVERGENT' | 'NO_DATA' | 'NEUTRAL_DP'
+  // Primary net bias (block + intraday combined) — used for CONVERGENT/DIVERGENT
   dp_bias_label: 'BULLISH' | 'BEARISH' | 'NEUTRAL' | null
+  // Sub-stream biases — expose block-only vs intraday-only split
+  dp_block_bias_label: 'BULLISH' | 'BEARISH' | 'NEUTRAL' | null
+  dp_intraday_bias_label: 'BULLISH' | 'BEARISH' | 'NEUTRAL' | null
+  // True when block and intraday streams disagree (explains Whale Pool vs Swing discrepancy)
+  dp_internal_divergence: boolean | null
   dp_computed_net_cvd: number | null
+  dp_intraday_cvd_institutional: number | null
+  dp_block_cvd_sum: number | null
+  // Net block share volume (buy_vol - sell_vol) — the Whale Pool headline metric
+  dp_block_net_vol: number | null
   dp_whale_trades: number | null
   dp_total_vol: number | null
   dp_block_buy_vol: number | null
   dp_block_sell_vol: number | null
   dp_sessions_found: number | null
+  sessions_found?: number
   status?: string
 }
 
@@ -59,6 +70,37 @@ export interface ScanSummary {
 }
 
 export type StreamState = 'idle' | 'loading' | 'streaming' | 'done' | 'error'
+
+// ── Ticker Search AI cache (localStorage) ─────────────────────────────────────
+
+export interface SearchAiCacheEntry {
+  text: string
+  generated_at: string   // ISO timestamp
+  ticker: string
+  scan_date: string
+}
+
+const _CACHE_LS_KEY = 'flowradar_swing_search_ai'
+const _CACHE_MAX_ENTRIES = 50
+
+function _loadCache(): Record<string, SearchAiCacheEntry> {
+  try {
+    const raw = localStorage.getItem(_CACHE_LS_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+function _persistCache(cache: Record<string, SearchAiCacheEntry>): void {
+  try {
+    localStorage.setItem(_CACHE_LS_KEY, JSON.stringify(cache))
+  } catch { /* quota exceeded — silently ignore */ }
+}
+
+function _cacheKey(ticker: string, scanDate: string): string {
+  return `${ticker}_${scanDate}`
+}
 
 // ── Store ─────────────────────────────────────────────────────────────────────
 
@@ -128,7 +170,7 @@ export const useSwingStore = defineStore('swing', () => {
     }, 300)
   }
 
-  /** Called before each new CSV scan — resets batch + setups, leaves drawer alone. */
+  /** Called before each new CSV scan — resets batch + setups + search AI, leaves drawer alone. */
   function clearScan() {
     setups.value = []
     scanSummary.value = null
@@ -136,6 +178,102 @@ export const useSwingStore = defineStore('swing', () => {
     batchState.value = 'idle'
     batchText.value = ''
     batchError.value = null
+    // Also clear search AI state: new scan data makes any previously loaded
+    // ticker search result stale (different date / different setups).
+    searchResultTicker.value = ''
+    searchFound.value = false
+    searchScanDate.value = ''
+    searchSetups.value = []
+    searchDpContext.value = null
+    searchSpotPrice.value = null
+    searchOpexContext.value = null
+    searchAiState.value = 'idle'
+    searchAiText.value = ''
+    searchAiError.value = null
+    searchAiCachedAt.value = null
+  }
+
+  // ── Ticker Search state (isolated from scan + batch + drawer streams) ────────
+  const searchTicker = ref('')
+  const searchFilename = ref<string | null>(null)  // null = use most recent file
+  const searchLoading = ref(false)
+  const searchError = ref<string | null>(null)
+  const searchFound = ref(false)
+  const searchScanDate = ref('')
+  const searchSetups = ref<SwingSetup[]>([])
+  const searchDpContext = ref<DarkPoolContext | null>(null)
+  const searchSpotPrice = ref<number | null>(null)
+  const searchOpexContext = ref<Record<string, unknown> | null>(null)
+  const searchResultTicker = ref('')  // uppercased ticker returned by the server
+
+  // Search AI stream state
+  const searchAiState = ref<StreamState>('idle')
+  const searchAiText = ref('')
+  const searchAiError = ref<string | null>(null)
+  /** ISO timestamp when the currently-displayed AI text was generated; null = live/unsaved. */
+  const searchAiCachedAt = ref<string | null>(null)
+
+  /** Resets all search + search-AI state without touching scan/batch/drawer. */
+  function clearSearch() {
+    searchLoading.value = false
+    searchError.value = null
+    searchFound.value = false
+    searchScanDate.value = ''
+    searchSetups.value = []
+    searchDpContext.value = null
+    searchSpotPrice.value = null
+    searchOpexContext.value = null
+    searchResultTicker.value = ''
+    searchAiState.value = 'idle'
+    searchAiText.value = ''
+    searchAiError.value = null
+    searchAiCachedAt.value = null
+  }
+
+  // ── Search AI cache actions ─────────────────────────────────────────────────
+
+  /**
+   * Reads a cached AI analysis from localStorage.
+   * Returns null when no entry exists for this ticker+date combination.
+   */
+  function getFromSearchAiCache(ticker: string, scanDate: string): SearchAiCacheEntry | null {
+    const cache = _loadCache()
+    return cache[_cacheKey(ticker, scanDate)] ?? null
+  }
+
+  /**
+   * Persists an AI analysis to localStorage, keyed by ticker+scan_date.
+   * Automatically trims the cache to _CACHE_MAX_ENTRIES (keeps most recent).
+   */
+  function saveToSearchAiCache(ticker: string, scanDate: string, text: string): void {
+    const cache = _loadCache()
+    const key = _cacheKey(ticker, scanDate)
+    cache[key] = {
+      text,
+      generated_at: new Date().toISOString(),
+      ticker,
+      scan_date: scanDate,
+    }
+
+    // Trim oldest entries when over the limit
+    const entries = Object.entries(cache)
+    if (entries.length > _CACHE_MAX_ENTRIES) {
+      entries.sort((a, b) =>
+        new Date(b[1].generated_at).getTime() - new Date(a[1].generated_at).getTime()
+      )
+      _persistCache(Object.fromEntries(entries.slice(0, _CACHE_MAX_ENTRIES)))
+    } else {
+      _persistCache(cache)
+    }
+  }
+
+  /**
+   * Removes a single cache entry so the user can regenerate the analysis.
+   */
+  function deleteFromSearchAiCache(ticker: string, scanDate: string): void {
+    const cache = _loadCache()
+    delete cache[_cacheKey(ticker, scanDate)]
+    _persistCache(cache)
   }
 
   return {
@@ -145,12 +283,19 @@ export const useSwingStore = defineStore('swing', () => {
     scanning, scanError, scanSummary, setups,
     // batch
     batchState, batchText, batchError,
-    // ticker
+    // ticker (drawer deep-dive)
     drawerOpen, activeSetup, tickerState, tickerText, tickerError,
+    // ticker search
+    searchTicker, searchFilename, searchLoading, searchError,
+    searchFound, searchScanDate, searchSetups, searchDpContext,
+    searchSpotPrice, searchOpexContext, searchResultTicker,
+    searchAiState, searchAiText, searchAiError, searchAiCachedAt,
+    // cache
+    getFromSearchAiCache, saveToSearchAiCache, deleteFromSearchAiCache,
     // shared
     aiLocale,
     // actions
-    openDrawer, closeDrawer, clearScan,
+    openDrawer, closeDrawer, clearScan, clearSearch,
   }
 })
 

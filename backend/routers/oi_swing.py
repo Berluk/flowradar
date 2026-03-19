@@ -107,6 +107,47 @@ class SwingAnalyzeTickerRequest(BaseModel):
     )
 
 
+class TickerSearchRequest(BaseModel):
+    """Payload for the ticker lookup endpoint."""
+
+    ticker: str = Field(
+        ...,
+        description=(
+            "Ticker symbol to look up (case-insensitive), e.g. 'NVDA'. "
+            "Returns all DTE 30–45 contracts from the specified OI chain file."
+        ),
+    )
+    filename: str | None = Field(
+        default=None,
+        description=(
+            "OI chain CSV basename from chain_oi_feed/ to search in. "
+            "When None, the most recent file in chain_oi_feed/ is used."
+        ),
+    )
+    lookback_sessions: int = Field(default=10, ge=5, le=20)
+
+
+class TickerSearchAnalyzeRequest(BaseModel):
+    """Payload for streaming AI analysis of a ticker search result."""
+
+    ticker: str = Field(..., description="Ticker symbol returned by /search.")
+    setups: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Setups list from /search response (may be empty).",
+    )
+    dp_context: dict[str, Any] = Field(
+        default_factory=dict,
+        description="dp_context node from /search response.",
+    )
+    current_spot_price: float | None = None
+    scan_date: str = ""
+    opex_context: dict[str, Any] | None = None
+    locale: str = Field(
+        default="en",
+        description="Response language: 'en' (English) or 'pl' (Polish).",
+    )
+
+
 # ---------------------------------------------------------------------------
 # OI feed persistence helpers
 # ---------------------------------------------------------------------------
@@ -277,6 +318,97 @@ def _run_scan_pipeline(
     )
     return {
         "scan_summary": summary,
+        "setups": enriched,
+    }
+
+
+def _run_ticker_search_pipeline(
+    csv_path: str,
+    ticker: str,
+    lake_path: str,
+    lookback_sessions: int,
+) -> dict[str, Any]:
+    """
+    Executes the single-ticker OI lookup + DP enrichment pipeline.
+
+    Runs scan_ticker_all() — no spike-qualification thresholds — so the
+    complete DTE 30–45 picture for the ticker is returned regardless of
+    whether any individual contract qualified as an anomaly spike.
+
+    Runs in anyio.to_thread.run_sync() to avoid blocking the FastAPI event loop.
+
+    Stages:
+        1. oi_swing_scanner.scan_ticker_all()      — CSV parse, base filters only
+        2. oi_confluence_service.enrich_with_dp_context() — LEFT JOIN with DP lake
+        3. If no contracts found, enrich a dummy setup to still return DP context
+
+    Args:
+        csv_path (str): Absolute path to the OI chain CSV.
+        ticker (str): Ticker to look up (will be uppercased internally).
+        lake_path (str): Absolute path to whale_pool_lake.parquet.
+        lookback_sessions (int): DP lookback window size (sessions).
+
+    Returns:
+        dict[str, Any]: Response dict with keys:
+            ticker, scan_date, found, setups_count,
+            current_spot_price, dp_context, opex_context, setups.
+    """
+    import oi_swing_scanner as scanner
+    import oi_confluence_service as confluence
+
+    _validate_oi_chain_csv(csv_path)
+
+    ticker_upper = ticker.strip().upper()
+    scan_date = scanner._parse_scan_date(csv_path)
+
+    df = scanner.scan_ticker_all(csv_path, ticker_upper, scan_date=scan_date)
+    setups_raw = df.to_dicts()
+
+    if not setups_raw:
+        # No contracts in the DTE 30–45 window — still fetch DP context + spot price
+        # via a dummy setup so the AI can still run a DP-only analysis.
+        dummy: list[dict[str, Any]] = [
+            {
+                "underlying_symbol": ticker_upper,
+                "directional_bias": None,
+                "scan_date": scan_date,
+            }
+        ]
+        enriched = confluence.enrich_with_dp_context(
+            dummy,
+            lake_path=lake_path,
+            scan_date=scan_date,
+            lookback_sessions=lookback_sessions,
+        )
+        return {
+            "ticker": ticker_upper,
+            "scan_date": scan_date,
+            "found": False,
+            "setups_count": 0,
+            "current_spot_price": enriched[0].get("current_spot_price"),
+            "dp_context": enriched[0].get("dark_pool_context"),
+            "opex_context": enriched[0].get("opex_context"),
+            "setups": [],
+        }
+
+    enriched = confluence.enrich_with_dp_context(
+        setups_raw,
+        lake_path=lake_path,
+        scan_date=scan_date,
+        lookback_sessions=lookback_sessions,
+    )
+
+    # DP context and spot price are identical for every row of the same ticker
+    # (aggregated at ticker level by enrich_with_dp_context).
+    first = enriched[0] if enriched else {}
+    return {
+        "ticker": ticker_upper,
+        "scan_date": scan_date,
+        "found": True,
+        "setups_count": len(enriched),
+        "current_spot_price": first.get("current_spot_price"),
+        "dp_context": first.get("dark_pool_context"),
+        "opex_context": first.get("opex_context"),
         "setups": enriched,
     }
 
@@ -604,3 +736,180 @@ async def analyze_ticker(body: SwingAnalyzeTickerRequest) -> EventSourceResponse
         )
 
     return EventSourceResponse(_stream_ticker(body.setup, locale=body.locale))
+
+
+# ---------------------------------------------------------------------------
+# Ticker Search endpoints — fully isolated from the scan / analyze paths.
+# ---------------------------------------------------------------------------
+
+
+async def _stream_ticker_search(
+    body: TickerSearchAnalyzeRequest,
+) -> AsyncGenerator[dict, None]:
+    """
+    Wraps gemini_oi_service.stream_ticker_search_analysis() as SSE events.
+
+    SSE event schema:
+        event='chunk'  → data: JSON-encoded text chunk
+        event='done'   → data: JSON { status, ticker }
+        event='error'  → data: error message string
+
+    Args:
+        body (TickerSearchAnalyzeRequest): Request payload with ticker,
+            setups, dp_context, current_spot_price, scan_date, opex_context,
+            locale.
+
+    Yields:
+        dict: SSE event dicts.
+    """
+    from backend.services import gemini_oi_service
+
+    ticker = body.ticker.strip().upper() or "UNKNOWN"
+
+    try:
+        async for chunk in gemini_oi_service.stream_ticker_search_analysis(
+            ticker=ticker,
+            setups=body.setups,
+            dp_context=body.dp_context,
+            current_spot_price=body.current_spot_price,
+            scan_date=body.scan_date,
+            opex_context=body.opex_context,
+            locale=body.locale,
+        ):
+            yield {"event": "chunk", "data": json.dumps(chunk)}
+
+        yield {
+            "event": "done",
+            "data": json.dumps({"status": "ok", "ticker": ticker}),
+        }
+
+    except RuntimeError as exc:
+        yield {"event": "error", "data": str(exc)}
+    except Exception as exc:
+        yield {"event": "error", "data": f"Unexpected error in ticker search analysis: {exc}"}
+
+
+@router.post(
+    "/search",
+    summary="Ticker lookup: all DTE 30–45 contracts for a single ticker",
+)
+async def search_ticker(body: TickerSearchRequest) -> dict[str, Any]:
+    """
+    Returns the complete DTE 30–45 OI picture for a single ticker from an
+    existing OI chain CSV, enriched with Dark Pool context.
+
+    Unlike ``/scan`` (which enforces spike-tier thresholds and returns only
+    the top N anomaly setups across all tickers), this endpoint returns ALL
+    contracts for the requested ticker in the 30–45 DTE window — qualified
+    or not — making it suitable for targeted single-stock analysis.
+
+    When ``filename`` is omitted, the most recently uploaded file in
+    ``chain_oi_feed/`` is used automatically.
+
+    Args:
+        body (TickerSearchRequest): { ticker, filename?, lookback_sessions }
+
+    Returns:
+        dict: Response with keys:
+            ticker, scan_date, found, setups_count,
+            current_spot_price, dp_context, opex_context, setups.
+
+    Raises:
+        HTTPException 400: If ticker format is invalid or filename is unsafe.
+        HTTPException 404: If no CSV files exist in chain_oi_feed/.
+        HTTPException 422: If the pipeline fails.
+    """
+    # Validate ticker — letters only, 1–8 chars (handles A–Z tickers + BRK.B etc.)
+    ticker_clean = re.sub(r"[^A-Z]", "", body.ticker.strip().upper())
+    if not ticker_clean or len(ticker_clean) > 10:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "ticker must be 1–10 uppercase letters (e.g. 'NVDA', 'BRK'). "
+                f"Got: '{body.ticker}'"
+            ),
+        )
+
+    # Resolve CSV path
+    if body.filename:
+        # Security: reject path traversal
+        if os.sep in body.filename or "/" in body.filename or ".." in body.filename:
+            raise HTTPException(
+                status_code=400,
+                detail="filename must be a plain basename without path separators.",
+            )
+        if not body.filename.lower().endswith(".csv"):
+            raise HTTPException(status_code=400, detail="Only .csv files are accepted.")
+        csv_path = os.path.join(_OI_FEED_DIR, body.filename)
+        if not os.path.isfile(csv_path):
+            raise HTTPException(
+                status_code=404,
+                detail=f"File not found in chain_oi_feed/: {body.filename}",
+            )
+    else:
+        # Use most recent file — sorted by basename (ISO date → lexicographic = chronological)
+        if not os.path.isdir(_OI_FEED_DIR):
+            raise HTTPException(
+                status_code=404,
+                detail="No OI chain files found. Upload a CSV first.",
+            )
+        candidates = sorted(
+            [e for e in os.scandir(_OI_FEED_DIR) if e.name.lower().endswith(".csv") and e.is_file()],
+            key=lambda e: e.name,
+            reverse=True,
+        )
+        if not candidates:
+            raise HTTPException(
+                status_code=404,
+                detail="No OI chain files found in chain_oi_feed/. Upload a CSV first.",
+            )
+        csv_path = candidates[0].path
+
+    try:
+        result = await anyio.to_thread.run_sync(
+            lambda: _run_ticker_search_pipeline(
+                csv_path, ticker_clean, _LAKE_PATH, body.lookback_sessions
+            )
+        )
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Ticker search failed: {exc}") from exc
+
+
+@router.post(
+    "/search/analyze",
+    summary="SSE: Gemini comprehensive analysis for a single ticker's full OI picture",
+)
+async def analyze_ticker_search(body: TickerSearchAnalyzeRequest) -> EventSourceResponse:
+    """
+    SSE endpoint: streams a comprehensive Gemini analysis for a single ticker's
+    complete DTE 30–45 OI picture.
+
+    Unlike ``/analyze/ticker`` (single qualified setup deep-dive), this endpoint
+    receives ALL available OI contracts for a ticker — qualified or not — and asks
+    Gemini to evaluate the full institutional positioning holistically:
+        - OI structure map across all strikes (call wall / put wall)
+        - Directional thesis combining OI chain + 10-session DP context
+        - Best premium-selling setup from the full picture
+        - Risk assessment (earnings, ETF, OpEx)
+        - Conviction score 1–10
+
+    Works even when ``setups`` is empty — in that case Gemini performs a DP-only
+    analysis (no OI data in the 30–45 window for today's report).
+
+    Args:
+        body (TickerSearchAnalyzeRequest): { ticker, setups, dp_context,
+            current_spot_price, scan_date, opex_context, locale }
+
+    Returns:
+        EventSourceResponse: SSE stream.
+
+    Raises:
+        HTTPException 400: If ticker is empty.
+    """
+    if not body.ticker.strip():
+        raise HTTPException(status_code=400, detail="ticker cannot be empty.")
+
+    return EventSourceResponse(_stream_ticker_search(body))
+
+

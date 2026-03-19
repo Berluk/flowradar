@@ -45,18 +45,18 @@ def _make_oi_row(**kwargs: Any) -> dict[str, Any]:
 
     Defaults represent a qualifying AAPL CALL setup:
       • EXISTING tier  (last_oi=500, oi_change=11.0 → 1000%+)
-      • DTE=4          (within 2–14 window)
+      • DTE=35         (within 30–45 mid-term window)
       • stock_price=200 (above $10 floor)
       • multi-leg < 30% (100/700 = 14%)
       • BULLISH bias   (ask > bid on a CALL)
       • No earnings flag
       • Technology sector (not ETF)
 
-    OCC symbol AAPL260320C00200000:
-      AAPL · 2026-03-20 · CALL · $200
+    OCC symbol AAPL260420C00200000:
+      AAPL · 2026-04-20 · CALL · $200  (35 DTE from scan date 2026-03-16)
     """
     defaults: dict[str, Any] = {
-        "option_symbol":               "AAPL260320C00200000",
+        "option_symbol":               "AAPL260420C00200000",
         "underlying_symbol":           "AAPL",
         "strike":                      "200.0",
         "last_oi":                     "500",
@@ -86,7 +86,7 @@ def _make_oi_row(**kwargs: Any) -> dict[str, Any]:
         "er_time":                     "",
         "sector":                      "Technology",
         "stock_price":                 "200.0",
-        "dte":                         "4",
+        "dte":                         "35",         # within 30–45 mid-term window
     }
     defaults.update(kwargs)
     return defaults

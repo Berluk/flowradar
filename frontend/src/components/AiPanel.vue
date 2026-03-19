@@ -8,12 +8,15 @@
  *   rawLogs     — Complete terminal log lines (filtered server-side)
  *   runId       — Optional DB run_id to persist the interpretation
  *
- * The locale toggle (EN/PL) controls the response language sent to Gemini.
- * The request is always sent in English; 'pl' appends a translation instruction.
+ * localStorage cache:
+ *   Keyed by `ticker_runId`. When a new runId is received (new analysis done),
+ *   the panel auto-checks localStorage for a prior interpretation.
+ *   If found → displayed immediately with a "Cached" badge + "Regenerate" button.
+ *   After streaming → auto-saved so the next visit is instant.
  *
- * States: idle → loading → streaming → done | error
+ * The locale toggle (EN/PL) controls the response language sent to Gemini.
  */
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { marked } from 'marked'
 import { useI18n } from 'vue-i18n'
 import { Bot, Loader2, AlertCircle, CheckCircle2, Save } from 'lucide-vue-next'
@@ -30,16 +33,73 @@ const props = defineProps<{
 
 const store = useAnalysisStore()
 
+// ── localStorage cache ────────────────────────────────────────────────────────
+
+interface AiCacheEntry {
+  text: string
+  generated_at: string   // ISO timestamp
+  ticker: string
+  run_id: number
+}
+
+const _AI_CACHE_LS_KEY = 'flowradar_whale_ai'
+const _AI_CACHE_MAX_ENTRIES = 50
+
+function _loadCache(): Record<string, AiCacheEntry> {
+  try {
+    const raw = localStorage.getItem(_AI_CACHE_LS_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+function _persistCache(cache: Record<string, AiCacheEntry>): void {
+  try {
+    localStorage.setItem(_AI_CACHE_LS_KEY, JSON.stringify(cache))
+  } catch { /* quota exceeded — silently ignore */ }
+}
+
+/** Cache is keyed by ticker only so results persist across re-runs and ticker switches. */
+function _cacheKey(ticker: string): string {
+  return ticker.toUpperCase()
+}
+
+function _getFromCache(ticker: string): AiCacheEntry | null {
+  return _loadCache()[_cacheKey(ticker)] ?? null
+}
+
+function _saveToCache(ticker: string, runId: number, text: string): void {
+  const cache = _loadCache()
+  const key = _cacheKey(ticker)
+  cache[key] = { text, generated_at: new Date().toISOString(), ticker, run_id: runId }
+
+  const entries = Object.entries(cache)
+  if (entries.length > _AI_CACHE_MAX_ENTRIES) {
+    entries.sort((a, b) =>
+      new Date(b[1].generated_at).getTime() - new Date(a[1].generated_at).getTime()
+    )
+    _persistCache(Object.fromEntries(entries.slice(0, _AI_CACHE_MAX_ENTRIES)))
+  } else {
+    _persistCache(cache)
+  }
+}
+
+function _deleteFromCache(ticker: string): void {
+  const cache = _loadCache()
+  delete cache[_cacheKey(ticker)]
+  _persistCache(cache)
+}
+
 // ── State machine ─────────────────────────────────────────────────────────────
 type PanelState = 'idle' | 'loading' | 'streaming' | 'done' | 'error'
 const state = ref<PanelState>('idle')
 const savingState = ref<'idle' | 'saving' | 'saved'>('idle')
 
-// Locale for the AI response — mirrors the app locale but can be toggled
-// independently so the user can read the response in PL while the app is in EN.
-const aiLocale = ref<'en' | 'pl'>(locale.value === 'pl' ? 'pl' : 'en')
+/** ISO timestamp when the displayed text came from localStorage cache; null = live/unsaved */
+const cachedAt = ref<string | null>(null)
 
-// Accumulated streamed text
+const aiLocale = ref<'en' | 'pl'>(locale.value === 'pl' ? 'pl' : 'en')
 const streamedText = ref('')
 
 const renderedHtml = computed(() => {
@@ -47,8 +107,49 @@ const renderedHtml = computed(() => {
   return marked.parse(streamedText.value) as string
 })
 
+/** Human-readable datetime of the cached analysis, locale-aware. */
+const formattedCachedAt = computed(() => {
+  if (!cachedAt.value) return ''
+  try {
+    const d = new Date(cachedAt.value)
+    return d.toLocaleString(locale.value === 'pl' ? 'pl-PL' : 'en-US', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    })
+  } catch {
+    return cachedAt.value.slice(0, 16).replace('T', ' ')
+  }
+})
+
 const canAnalyze = computed(() =>
   !!props.summaryJson && props.ticker && state.value !== 'loading' && state.value !== 'streaming'
+)
+
+// ── Auto-load cache when a new analysis run completes ────────────────────────
+watch(
+  () => [props.ticker, props.runId] as const,
+  ([ticker, runId]) => {
+    // runId cleared → new analysis starting; reset panel so stale content doesn't show
+    if (!runId) {
+      streamedText.value = ''
+      state.value = 'idle'
+      cachedAt.value = null
+      savingState.value = 'idle'
+      store.clearAiInterpretation()
+      return
+    }
+    if (!ticker) return
+    // Look up cache by ticker only — persists across different runIds for the same ticker
+    const cached = _getFromCache(ticker)
+    if (cached) {
+      streamedText.value = cached.text
+      store.aiInterpretation = cached.text
+      state.value = 'done'
+      cachedAt.value = cached.generated_at
+    }
+    // No cache found → panel stays idle (already reset when runId went null)
+  },
+  { immediate: true },
 )
 
 // ── Core streaming logic ──────────────────────────────────────────────────────
@@ -57,6 +158,7 @@ async function runAnalysis() {
 
   state.value = 'loading'
   streamedText.value = ''
+  cachedAt.value = null
   store.clearAiInterpretation()
   savingState.value = 'idle'
 
@@ -101,7 +203,6 @@ async function runAnalysis() {
           if (!raw) continue
 
           if (currentEvent === 'chunk') {
-            // Chunks are JSON-encoded to safely transport embedded newlines
             try {
               streamedText.value += JSON.parse(raw)
             } catch {
@@ -122,10 +223,27 @@ async function runAnalysis() {
 
     if (state.value === 'streaming') state.value = 'done'
 
+    // Auto-save to localStorage cache once streaming is complete
+    if (state.value === 'done' && props.ticker && streamedText.value) {
+      _saveToCache(props.ticker, props.runId ?? 0, streamedText.value)
+      cachedAt.value = new Date().toISOString()
+    }
+
   } catch (err: unknown) {
     store.aiError = err instanceof Error ? err.message : String(err)
     state.value = 'error'
   }
+}
+
+// ── Regenerate — clears cache entry then re-runs ──────────────────────────────
+function regenerate() {
+  if (props.ticker) _deleteFromCache(props.ticker)
+  state.value = 'idle'
+  streamedText.value = ''
+  cachedAt.value = null
+  store.clearAiInterpretation()
+  savingState.value = 'idle'
+  runAnalysis()
 }
 
 // ── Save to DB ────────────────────────────────────────────────────────────────
@@ -139,10 +257,7 @@ async function saveInterpretation() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ai_interpretation: streamedText.value }),
     })
-    if (!res.ok) {
-      savingState.value = 'idle'
-      return
-    }
+    if (!res.ok) { savingState.value = 'idle'; return }
     savingState.value = 'saved'
   } catch {
     savingState.value = 'idle'
@@ -152,6 +267,7 @@ async function saveInterpretation() {
 function reset() {
   state.value = 'idle'
   streamedText.value = ''
+  cachedAt.value = null
   store.clearAiInterpretation()
   savingState.value = 'idle'
 }
@@ -167,13 +283,20 @@ function reset() {
         <span class="text-sm font-semibold text-accent-cyan font-mono tracking-wide">
           {{ t('ai.panelTitle') }}
         </span>
-        <!-- State badge -->
+        <!-- State badges -->
         <span
           v-if="state === 'streaming'"
           class="text-xs px-2 py-0.5 rounded-full bg-accent-cyan/15 text-accent-cyan animate-pulse"
         >{{ t('ai.stateBadgeStreaming') }}</span>
         <span
-          v-else-if="state === 'done'"
+          v-else-if="state === 'done' && cachedAt"
+          class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 cursor-default"
+          :title="t('ai.cachedAt', { date: formattedCachedAt })"
+        >
+          💾 {{ t('ai.cachedBadge') }} · {{ formattedCachedAt }}
+        </span>
+        <span
+          v-else-if="state === 'done' && !cachedAt"
           class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400"
         >{{ t('ai.stateBadgeDone') }}</span>
         <span
@@ -206,7 +329,7 @@ function reset() {
           >{{ t('ai.langTogglePl') }}</button>
         </div>
 
-        <!-- Save button — shown after streaming done and run_id present -->
+        <!-- Save to DB — shown after done and run_id present -->
         <button
           v-if="state === 'done' && runId"
           class="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg
@@ -225,9 +348,18 @@ function reset() {
           }}</span>
         </button>
 
-        <!-- Reset button -->
+        <!-- Regenerate — shown when displaying a cached result -->
         <button
-          v-if="state === 'done' || state === 'error'"
+          v-if="state === 'done' && cachedAt"
+          class="text-xs px-2 py-1.5 rounded-lg text-amber-500 hover:text-amber-300
+                 hover:bg-amber-500/10 transition-colors"
+          :title="t('ai.cachedAt', { date: formattedCachedAt })"
+          @click="regenerate"
+        >{{ t('ai.regenerate') }}</button>
+
+        <!-- Reset — shown when done (not cached) or error -->
+        <button
+          v-else-if="(state === 'done' && !cachedAt) || state === 'error'"
           class="text-xs px-2 py-1.5 rounded-lg text-gray-500 hover:text-gray-300
                  hover:bg-white/5 transition-colors"
           @click="reset"
@@ -291,6 +423,15 @@ function reset() {
       v-else-if="state === 'streaming' || state === 'done'"
       class="px-5 py-4"
     >
+      <!-- Date banner — shown for cached results so user sees when it was generated -->
+      <div
+        v-if="cachedAt && state === 'done'"
+        class="mb-3 pb-2 border-b border-amber-500/15 flex items-center gap-1.5 text-xs text-amber-400/80"
+      >
+        <span>📅</span>
+        <span>{{ t('ai.generatedLabel') }}:</span>
+        <strong class="text-amber-400 font-mono">{{ formattedCachedAt }}</strong>
+      </div>
       <div
         class="prose prose-invert prose-sm max-w-none
                prose-headings:text-accent-cyan prose-headings:font-mono

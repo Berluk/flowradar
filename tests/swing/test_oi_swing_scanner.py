@@ -85,16 +85,16 @@ class TestApplyBaseFilters:
 
     # DTE edge cases
     def test_rejects_dte_below_minimum(self):
-        assert len(self._single_row_df(dte="1")) == 0
+        assert len(self._single_row_df(dte="29")) == 0
 
     def test_accepts_dte_at_minimum(self):
-        assert len(self._single_row_df(dte="2")) == 1
+        assert len(self._single_row_df(dte="30")) == 1
 
     def test_accepts_dte_at_maximum(self):
-        assert len(self._single_row_df(dte="14")) == 1
+        assert len(self._single_row_df(dte="45")) == 1
 
     def test_rejects_dte_above_maximum(self):
-        assert len(self._single_row_df(dte="15")) == 0
+        assert len(self._single_row_df(dte="46")) == 0
 
     # Stock price floor
     def test_rejects_stock_price_at_floor(self):
@@ -184,7 +184,7 @@ class TestAddSpikeTier:
         assert self._tier(last_oi=200, oi_change=3.0) == "200%-500%"
 
     def test_below_threshold_returns_null(self):
-        assert self._tier(last_oi=200, oi_change=1.5) is None
+        assert self._tier(last_oi=200, oi_change=1.4) is None
 
     def test_exactly_at_existing_min_change(self):
         assert self._tier(last_oi=200, oi_change=EXISTING_MIN_OI_CHANGE) == "200%-500%"
@@ -327,9 +327,9 @@ class TestQualifySetups:
                              oi_diff_plain=str(EXISTING_MIN_DIFF),
                              curr_oi=str(EXISTING_MIN_CURR_OI)) == 1
 
-    def test_existing_rejects_oi_change_below_200pct(self):
+    def test_existing_rejects_oi_change_below_150pct(self):
         assert self._qualify(last_oi="200",
-                             oi_change="1.9",
+                             oi_change="1.4",
                              oi_diff_plain=str(EXISTING_MIN_DIFF),
                              curr_oi=str(EXISTING_MIN_CURR_OI)) == 0
 
@@ -346,8 +346,8 @@ class TestQualifySetups:
                              curr_oi=str(EXISTING_MIN_CURR_OI - 1)) == 0
 
     def test_null_spike_tier_excluded(self):
-        """oi_change=1.5 with last_oi>=100 → spike_tier=null → filtered out."""
-        assert self._qualify(last_oi="200", oi_change="1.5",
+        """oi_change=1.2 with last_oi>=100 → spike_tier=null → filtered out."""
+        assert self._qualify(last_oi="200", oi_change="1.2",
                              oi_diff_plain="2000", curr_oi="8000") == 0
 
 
@@ -380,8 +380,8 @@ class TestScanOiAnomalies:
         assert "AAPL" in df["underlying_symbol"].to_list()
 
     def test_below_threshold_row_excluded(self, oi_csv_factory):
-        # last_oi=200, oi_change=1.5 → below EXISTING threshold → excluded
-        row = _make_oi_row(last_oi="200", oi_change="1.5",
+        # last_oi=200, oi_change=1.2 → below EXISTING threshold (1.5) → excluded
+        row = _make_oi_row(last_oi="200", oi_change="1.2",
                            oi_diff_plain="500", curr_oi="3000")
         path = oi_csv_factory([row])
         df = scanner.scan_oi_anomalies(path)

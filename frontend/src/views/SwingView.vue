@@ -24,6 +24,7 @@ import {
   ChevronRight,
   FileText,
   Loader2,
+  Search,
   TrendingUp,
   Upload,
   X,
@@ -57,10 +58,12 @@ function clearFile() {
 // ── AbortControllers — one per stream ─────────────────────────────────────────
 let batchAbort: AbortController | null = null
 let tickerAbort: AbortController | null = null
+let searchAbort: AbortController | null = null
 
 onBeforeUnmount(() => {
   batchAbort?.abort()
   tickerAbort?.abort()
+  searchAbort?.abort()
 })
 
 // ── Generic POST-SSE helper ───────────────────────────────────────────────────
@@ -297,6 +300,112 @@ const batchHtml = computed(() =>
 const tickerHtml = computed(() =>
   store.tickerText ? (marked.parse(store.tickerText) as string) : ''
 )
+const searchAiHtml = computed(() =>
+  store.searchAiText ? (marked.parse(store.searchAiText) as string) : ''
+)
+
+// ── Ticker Search ─────────────────────────────────────────────────────────────
+async function runTickerSearch() {
+  const ticker = store.searchTicker.trim().toUpperCase()
+  if (!ticker || store.searchLoading) return
+
+  // Abort any in-flight search AI stream
+  searchAbort?.abort()
+  searchAbort = null
+  store.clearSearch()
+  store.searchTicker = ticker
+  store.searchLoading = true
+
+  try {
+    const body: Record<string, unknown> = { ticker, lookback_sessions: 10 }
+    if (store.searchFilename) body.filename = store.searchFilename
+
+    const res = await fetch('/api/v1/swing/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({ detail: res.statusText }))
+      store.searchError = detail?.detail ?? `HTTP ${res.status}`
+      return
+    }
+    const data = await res.json()
+    store.searchResultTicker = data.ticker ?? ticker
+    store.searchFound = data.found ?? false
+    store.searchScanDate = data.scan_date ?? ''
+    store.searchSetups = data.setups ?? []
+    store.searchDpContext = data.dp_context ?? null
+    store.searchSpotPrice = data.current_spot_price ?? null
+    store.searchOpexContext = data.opex_context ?? null
+
+    // ── Auto-load cached AI analysis for this ticker+date ─────────────────────
+    const cached = store.getFromSearchAiCache(store.searchResultTicker, store.searchScanDate)
+    if (cached) {
+      store.searchAiText = cached.text
+      store.searchAiState = 'done'
+      store.searchAiCachedAt = cached.generated_at
+    }
+  } catch (err: unknown) {
+    store.searchError = err instanceof Error ? err.message : String(err)
+  } finally {
+    store.searchLoading = false
+  }
+}
+
+async function runSearchAnalyze() {
+  if (store.searchAiState === 'loading' || store.searchAiState === 'streaming') return
+  // Guard: no ticker-specific data → backend would return generic market response
+  if (!store.searchFound || store.searchSetups.length === 0) return
+
+  searchAbort?.abort()
+  searchAbort = new AbortController()
+
+  store.searchAiState = 'loading'
+  store.searchAiText = ''
+  store.searchAiError = null
+  store.searchAiCachedAt = null
+
+  await postSSE(
+    '/api/v1/swing/search/analyze',
+    {
+      ticker: store.searchResultTicker,
+      setups: store.searchSetups,
+      dp_context: store.searchDpContext ?? {},
+      current_spot_price: store.searchSpotPrice,
+      scan_date: store.searchScanDate,
+      opex_context: store.searchOpexContext,
+      locale: store.aiLocale,
+    },
+    searchAbort.signal,
+    (chunk) => {
+      if (store.searchAiState === 'loading') store.searchAiState = 'streaming'
+      store.searchAiText += chunk
+    },
+    () => {
+      store.searchAiState = 'done'
+      // Persist to localStorage so the user doesn't pay twice for the same analysis
+      store.saveToSearchAiCache(store.searchResultTicker, store.searchScanDate, store.searchAiText)
+      store.searchAiCachedAt = new Date().toISOString()
+    },
+    (msg) => { store.searchAiError = msg; store.searchAiState = 'error' },
+  )
+}
+
+function resetSearchAnalyze() {
+  searchAbort?.abort()
+  searchAbort = null
+  store.searchAiState = 'idle'
+  store.searchAiText = ''
+  store.searchAiError = null
+  store.searchAiCachedAt = null
+}
+
+/** Clears the cached entry and resets AI state — user can then request a fresh analysis. */
+function regenerateSearch() {
+  store.deleteFromSearchAiCache(store.searchResultTicker, store.searchScanDate)
+  resetSearchAnalyze()
+}
 
 // ── Badge helpers ─────────────────────────────────────────────────────────────
 function confluenceBadge(status: string): { cls: string; label: string } {
@@ -494,6 +603,352 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- ── 2c. Ticker Search panel ────────────────────────────────────── -->
+    <div class="panel p-4 space-y-4">
+
+      <!-- Header -->
+      <div class="flex items-center gap-2">
+        <Search class="w-4 h-4 text-emerald-400" />
+        <span class="text-sm font-semibold text-gray-300">{{ t('swing.tickerSearchTitle') }}</span>
+        <span class="text-xs text-gray-600">— {{ t('swing.tickerSearchSubtitle') }}</span>
+      </div>
+
+      <!-- Input row -->
+      <div class="flex flex-wrap gap-2 items-center">
+        <!-- Ticker input -->
+        <input
+          v-model="store.searchTicker"
+          type="text"
+          class="w-36 px-3 py-2 rounded-lg bg-surface-800 border border-border-subtle
+                 text-sm font-mono text-white placeholder-gray-600 uppercase
+                 focus:outline-none focus:border-emerald-500/50 transition-colors"
+          :placeholder="t('swing.tickerSearchPlaceholder')"
+          maxlength="10"
+          :disabled="store.searchLoading"
+          @keydown.enter="runTickerSearch"
+        />
+
+        <!-- File selector -->
+        <div class="flex items-center gap-1.5 text-xs text-gray-500">
+          <span>{{ t('swing.tickerSearchFromFile') }}:</span>
+          <select
+            v-model="store.searchFilename"
+            class="px-2 py-1.5 rounded-lg bg-surface-800 border border-border-subtle
+                   text-xs text-gray-300 font-mono focus:outline-none focus:border-emerald-500/50
+                   transition-colors disabled:opacity-40"
+            :disabled="store.searchLoading || store.availableFiles.length === 0"
+          >
+            <option :value="null">{{ t('swing.tickerSearchMostRecent') }}</option>
+            <option
+              v-for="f in store.availableFiles"
+              :key="f.filename"
+              :value="f.filename"
+            >{{ f.date }}</option>
+          </select>
+        </div>
+
+        <!-- Search button -->
+        <button
+          class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold
+                 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400
+                 border border-emerald-500/20 hover:border-emerald-500/40
+                 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          :disabled="!store.searchTicker.trim() || store.searchLoading || store.availableFiles.length === 0"
+          @click="runTickerSearch"
+        >
+          <Loader2 v-if="store.searchLoading" class="w-3.5 h-3.5 animate-spin" />
+          <Search v-else class="w-3.5 h-3.5" />
+          {{ store.searchLoading ? t('swing.tickerSearchButtonSearching') : t('swing.tickerSearchButton') }}
+        </button>
+
+        <!-- No files warning -->
+        <span
+          v-if="store.availableFiles.length === 0 && !store.filesLoading"
+          class="text-xs text-amber-500/70 flex items-center gap-1"
+        >
+          <AlertCircle class="w-3 h-3 shrink-0" />
+          {{ t('swing.tickerSearchNoFiles') }}
+        </span>
+      </div>
+
+      <!-- Search error -->
+      <div v-if="store.searchError" class="flex items-center gap-2 text-xs text-red-400 font-mono">
+        <AlertCircle class="w-3.5 h-3.5 shrink-0" />
+        {{ store.searchError }}
+      </div>
+
+      <!-- ── Results ─────────────────────────────────────────────────── -->
+      <template v-if="store.searchResultTicker">
+
+        <!-- Result header row -->
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <span class="text-lg font-bold text-white font-mono">{{ store.searchResultTicker }}</span>
+          <span v-if="store.searchSpotPrice" class="text-sm font-mono text-gray-300">
+            ${{ store.searchSpotPrice.toFixed(2) }}
+          </span>
+          <span class="text-xs font-mono text-gray-500">{{ store.searchScanDate }}</span>
+
+          <!-- Found / not-found badge -->
+          <span
+            v-if="store.searchFound"
+            class="badge badge-green"
+          >
+            {{ t('swing.tickerSearchFoundX', { count: store.searchSetups.length, date: store.searchScanDate }) }}
+          </span>
+          <span v-else class="badge badge-gray">
+            {{ t('swing.tickerSearchNotFound', { ticker: store.searchResultTicker }) }}
+          </span>
+        </div>
+
+        <!-- DP Context mini-card -->
+        <div
+          v-if="store.searchDpContext"
+          class="flex flex-wrap gap-3 p-3 rounded-lg bg-surface-800/60 border border-border-subtle"
+        >
+          <div class="flex items-center gap-1.5 text-xs">
+            <span class="text-gray-500 uppercase tracking-wide">{{ t('swing.tickerSearchDpTitle') }}</span>
+          </div>
+          <div class="flex flex-wrap gap-2 w-full">
+            <!-- Internal divergence alert -->
+            <span
+              v-if="store.searchDpContext.dp_internal_divergence"
+              class="w-full badge badge-amber text-xs"
+            >
+              {{ t('swing.detailDpInternalDiv') }}
+            </span>
+            <!-- Net bias -->
+            <span
+              v-if="store.searchDpContext.dp_bias_label"
+              :class="['badge', biasBadge(store.searchDpContext.dp_bias_label).cls]"
+            >
+              {{ store.searchDpContext.dp_bias_label }}
+            </span>
+            <span
+              v-if="store.searchDpContext.confluence_status"
+              :class="['badge', confluenceBadge(store.searchDpContext.confluence_status).cls]"
+            >
+              {{ confluenceBadge(store.searchDpContext.confluence_status).label }}
+            </span>
+            <!-- Block / Intraday split -->
+            <template v-if="store.searchDpContext.dp_block_bias_label || store.searchDpContext.dp_intraday_bias_label">
+              <span class="text-xs text-gray-600 flex items-center gap-1">
+                {{ t('swing.detailDpBlock') }}:
+                <span
+                  v-if="store.searchDpContext.dp_block_bias_label"
+                  :class="['badge badge-xs', biasBadge(store.searchDpContext.dp_block_bias_label).cls]"
+                >{{ store.searchDpContext.dp_block_bias_label }}</span>
+              </span>
+              <span class="text-xs text-gray-600 flex items-center gap-1">
+                {{ t('swing.detailDpIntraday') }}:
+                <span
+                  v-if="store.searchDpContext.dp_intraday_bias_label"
+                  :class="['badge badge-xs', biasBadge(store.searchDpContext.dp_intraday_bias_label).cls]"
+                >{{ store.searchDpContext.dp_intraday_bias_label }}</span>
+              </span>
+            </template>
+            <!-- CVD metrics -->
+            <span class="text-xs font-mono text-gray-400">
+              {{ t('swing.detailDpNet') }} <span :class="(store.searchDpContext.dp_computed_net_cvd ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                {{ fmtNetCvd(store.searchDpContext.dp_computed_net_cvd ?? null) }}
+              </span>
+            </span>
+            <span
+              v-if="store.searchDpContext.dp_block_net_vol != null"
+              class="text-xs font-mono"
+              :class="(store.searchDpContext.dp_block_net_vol ?? 0) >= 0 ? 'text-emerald-500' : 'text-red-500'"
+            >
+              {{ t('swing.detailDpBlock') }} {{ store.searchDpContext.dp_block_net_vol.toLocaleString() }}
+            </span>
+            <span v-if="store.searchDpContext.dp_whale_trades" class="text-xs font-mono text-gray-500">
+              🐋 {{ store.searchDpContext.dp_whale_trades }} trades
+            </span>
+            <span v-if="store.searchDpContext.sessions_found !== undefined" class="text-xs text-gray-600">
+              {{ store.searchDpContext.sessions_found }} sessions
+            </span>
+          </div>
+        </div>
+
+        <!-- OI Contracts table (only when setups exist) -->
+        <div v-if="store.searchSetups.length > 0" class="overflow-x-auto rounded-lg border border-border-subtle">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="border-b border-border-subtle text-gray-500 uppercase tracking-wide bg-surface-800/40">
+                <th class="px-3 py-2 text-left font-medium">{{ t('swing.tickerSearchColType') }}</th>
+                <th class="px-3 py-2 text-right font-medium">{{ t('swing.tickerSearchColStrike') }}</th>
+                <th class="px-3 py-2 text-right font-medium">{{ t('swing.tickerSearchColDte') }}</th>
+                <th class="px-3 py-2 text-right font-medium">{{ t('swing.tickerSearchColOiDiff') }}</th>
+                <th class="px-3 py-2 text-left font-medium">{{ t('swing.tickerSearchColTier') }}</th>
+                <th class="px-3 py-2 text-left font-medium">{{ t('swing.tickerSearchColBias') }}</th>
+                <th class="px-3 py-2 text-right font-medium">{{ t('swing.tickerSearchColPremium') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(s, i) in store.searchSetups"
+                :key="`${s.option_type}-${s.strike}-${s.dte}`"
+                class="border-b border-border-subtle/40"
+                :class="i % 2 === 0 ? '' : 'bg-surface-800/20'"
+              >
+                <td class="px-3 py-2">
+                  <span :class="['badge', optionTypeBadge(s.option_type)]">{{ s.option_type }}</span>
+                </td>
+                <td class="px-3 py-2 text-right font-mono text-gray-300">${{ s.strike }}</td>
+                <td class="px-3 py-2 text-right font-mono">
+                  <span :class="s.dte <= 21 ? 'text-red-400' : s.dte <= 30 ? 'text-amber-400' : 'text-green-400'">
+                    {{ s.dte }}d
+                  </span>
+                </td>
+                <td class="px-3 py-2 text-right font-mono text-gray-300">
+                  +{{ s.oi_diff_plain.toLocaleString() }}
+                </td>
+                <td class="px-3 py-2">
+                  <span v-if="s.spike_tier" class="font-mono text-gray-400 text-xs">{{ s.spike_tier }}</span>
+                  <span v-else class="text-gray-600">—</span>
+                </td>
+                <td class="px-3 py-2">
+                  <span :class="['badge', biasBadge(s.directional_bias).cls]">{{ s.directional_bias }}</span>
+                </td>
+                <td class="px-3 py-2 text-right font-mono text-gray-400">
+                  {{ fmtPremium(s.prev_total_premium) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- ── AI Full OI Analysis panel ─────────────────────────────── -->
+        <div class="panel-glass-cyan rounded-xl overflow-hidden">
+
+          <!-- AI header -->
+          <div class="flex items-center justify-between px-4 py-3 border-b border-emerald-500/20">
+            <div class="flex items-center gap-2 flex-wrap">
+              <Bot class="w-4 h-4 text-emerald-400 shrink-0" />
+              <span class="text-sm font-semibold text-emerald-400 font-mono">
+                {{
+                  store.searchTicker
+                    ? t('swing.tickerSearchAiTitleFor', { ticker: store.searchTicker.toUpperCase() })
+                    : t('swing.tickerSearchAiTitle')
+                }}
+              </span>
+              <!-- Streaming badge -->
+              <span
+                v-if="store.searchAiState === 'streaming'"
+                class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 animate-pulse"
+              >{{ t('ai.stateBadgeStreaming') }}</span>
+              <!-- Done (live) badge -->
+              <span
+                v-else-if="store.searchAiState === 'done' && !store.searchAiCachedAt"
+                class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400"
+              >{{ t('ai.stateBadgeDone') }}</span>
+              <!-- Cached badge — shows generated_at date -->
+              <span
+                v-else-if="store.searchAiState === 'done' && store.searchAiCachedAt"
+                class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 flex items-center gap-1"
+                :title="t('swing.tickerSearchAiCachedAt', { date: store.searchAiCachedAt })"
+              >
+                💾 {{ t('swing.tickerSearchAiCached') }} · {{ store.searchAiCachedAt.slice(0, 10) }}
+              </span>
+              <span
+                v-else-if="store.searchAiState === 'error'"
+                class="text-xs px-2 py-0.5 rounded-full bg-red-500/15 text-red-400"
+              >{{ t('ai.stateBadgeError') }}</span>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <!-- Locale toggle -->
+              <button
+                class="px-2 py-1 rounded text-xs font-mono transition-colors"
+                :class="store.aiLocale === 'en' ? 'bg-emerald-500/20 text-emerald-400' : 'text-gray-500 hover:text-gray-300'"
+                :disabled="store.searchAiState === 'loading' || store.searchAiState === 'streaming'"
+                @click="store.aiLocale = 'en'"
+              >EN</button>
+              <button
+                class="px-2 py-1 rounded text-xs font-mono transition-colors"
+                :class="store.aiLocale === 'pl' ? 'bg-emerald-500/20 text-emerald-400' : 'text-gray-500 hover:text-gray-300'"
+                :disabled="store.searchAiState === 'loading' || store.searchAiState === 'streaming'"
+                @click="store.aiLocale = 'pl'"
+              >PL</button>
+
+              <!-- Regenerate (replaces Reset when cached) -->
+              <button
+                v-if="store.searchAiState === 'done' && store.searchAiCachedAt"
+                class="ml-1 text-xs px-2 py-1 rounded text-amber-500/80 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                :title="t('swing.tickerSearchAiRegenerate')"
+                @click="regenerateSearch"
+              >{{ t('swing.tickerSearchAiRegenerate') }}</button>
+
+              <!-- Reset (when done without cache, or on error) -->
+              <button
+                v-else-if="(store.searchAiState === 'done' && !store.searchAiCachedAt) || store.searchAiState === 'error'"
+                class="ml-1 text-xs px-2 py-1 rounded text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-colors"
+                @click="resetSearchAnalyze"
+              >{{ t('ai.resetButton') }}</button>
+
+              <!-- Trigger -->
+              <button
+                class="ml-1 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
+                       bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400
+                       border border-emerald-500/20 transition-all
+                       disabled:opacity-40 disabled:cursor-not-allowed"
+                :disabled="store.searchAiState === 'loading' || store.searchAiState === 'streaming' || !store.searchFound || store.searchSetups.length === 0"
+                :title="!store.searchFound || store.searchSetups.length === 0 ? t('swing.tickerSearchAiNoData') : undefined"
+                @click="runSearchAnalyze"
+              >
+                <Loader2
+                  v-if="store.searchAiState === 'loading' || store.searchAiState === 'streaming'"
+                  class="w-3.5 h-3.5 animate-spin"
+                />
+                <Bot v-else class="w-3.5 h-3.5" />
+                {{
+                  store.searchAiState === 'loading' ? t('ai.buttonSending') :
+                  store.searchAiState === 'streaming' ? t('ai.buttonAnalysing') :
+                  store.searchTicker
+                    ? t('swing.tickerSearchAiButtonFor', { ticker: store.searchTicker.toUpperCase() })
+                    : t('swing.tickerSearchAiButton')
+                }}
+              </button>
+            </div>
+          </div>
+
+          <!-- AI body -->
+          <div class="px-4 py-4">
+            <!-- Idle -->
+            <div v-if="store.searchAiState === 'idle'" class="text-center py-4 text-gray-600 text-sm">
+              <Bot class="w-7 h-7 mx-auto mb-2 opacity-20" />
+              <p>{{
+                store.searchTicker
+                  ? t('swing.tickerSearchAiIdleFor', { ticker: store.searchTicker.toUpperCase() })
+                  : t('swing.tickerSearchAiIdle')
+              }}</p>
+            </div>
+
+            <!-- Error -->
+            <div v-else-if="store.searchAiState === 'error'" class="flex items-start gap-2">
+              <AlertCircle class="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+              <p class="text-xs text-red-400">{{ store.searchAiError }}</p>
+            </div>
+
+            <!-- Streaming / done -->
+            <div v-else>
+              <div
+                class="prose prose-invert prose-sm max-w-none
+                       prose-headings:text-emerald-400 prose-headings:font-mono
+                       prose-strong:text-white prose-code:text-emerald-400
+                       prose-li:text-gray-300 prose-p:text-gray-300"
+                v-html="searchAiHtml"
+              />
+              <span
+                v-if="store.searchAiState === 'streaming'"
+                class="inline-block w-1.5 h-4 bg-emerald-400 ml-0.5 align-middle
+                       animate-[blink_0.9s_step-end_infinite]"
+              />
+            </div>
+          </div>
+        </div>
+
+      </template>
+    </div>
+
     <!-- ── 3. Summary bar (post-scan) ────────────────────────────────── -->
     <div v-if="store.scanSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="panel p-3 text-center">
@@ -683,7 +1138,7 @@ onMounted(() => {
 
               <!-- DTE -->
               <td class="px-3 py-2.5 text-right font-mono">
-                <span :class="setup.dte <= 5 ? 'text-red-400' : setup.dte <= 10 ? 'text-amber-400' : 'text-gray-300'">
+                <span :class="setup.dte <= 21 ? 'text-red-400' : setup.dte <= 30 ? 'text-amber-400' : 'text-green-400'">
                   {{ setup.dte }}d
                 </span>
               </td>
@@ -831,13 +1286,46 @@ onMounted(() => {
               </div>
               <div class="panel p-3 space-y-1">
                 <p class="text-xs text-gray-500 uppercase tracking-wide">{{ t('swing.detailDp') }}</p>
+                <!-- Internal divergence alert -->
+                <span
+                  v-if="store.activeSetup.dark_pool_context?.dp_internal_divergence"
+                  class="badge badge-amber text-xs block w-full text-center"
+                  :title="t('swing.detailDpInternalDiv')"
+                >
+                  ⚡ {{ t('swing.detailDpInternalDiv') }}
+                </span>
+                <!-- Net bias (primary) -->
                 <span v-if="store.activeSetup.dark_pool_context?.dp_bias_label"
                       :class="['badge', biasBadge(store.activeSetup.dark_pool_context.dp_bias_label).cls]">
                   {{ store.activeSetup.dark_pool_context.dp_bias_label }}
                 </span>
                 <span v-else class="text-gray-600 text-xs">—</span>
+                <!-- Block vs Intraday split (shown when they exist and differ) -->
+                <div
+                  v-if="store.activeSetup.dark_pool_context?.dp_block_bias_label || store.activeSetup.dark_pool_context?.dp_intraday_bias_label"
+                  class="flex flex-wrap gap-1 pt-0.5"
+                >
+                  <span class="text-xs text-gray-600">{{ t('swing.detailDpBlock') }}:</span>
+                  <span
+                    v-if="store.activeSetup.dark_pool_context?.dp_block_bias_label"
+                    :class="['badge badge-xs', biasBadge(store.activeSetup.dark_pool_context.dp_block_bias_label).cls]"
+                  >{{ store.activeSetup.dark_pool_context.dp_block_bias_label }}</span>
+                  <span class="text-xs text-gray-600 ml-1">{{ t('swing.detailDpIntraday') }}:</span>
+                  <span
+                    v-if="store.activeSetup.dark_pool_context?.dp_intraday_bias_label"
+                    :class="['badge badge-xs', biasBadge(store.activeSetup.dark_pool_context.dp_intraday_bias_label).cls]"
+                  >{{ store.activeSetup.dark_pool_context.dp_intraday_bias_label }}</span>
+                </div>
+                <!-- Net CVD and block net vol -->
                 <p class="text-xs text-gray-600 font-mono">
-                  CVD {{ fmtNetCvd(store.activeSetup.dark_pool_context?.dp_computed_net_cvd ?? null) }}
+                  {{ t('swing.detailDpNet') }} {{ fmtNetCvd(store.activeSetup.dark_pool_context?.dp_computed_net_cvd ?? null) }}
+                </p>
+                <p
+                  v-if="store.activeSetup.dark_pool_context?.dp_block_net_vol != null"
+                  class="text-xs font-mono"
+                  :class="(store.activeSetup.dark_pool_context.dp_block_net_vol ?? 0) >= 0 ? 'text-emerald-500' : 'text-red-500'"
+                >
+                  {{ t('swing.detailDpBlock') }} net {{ store.activeSetup.dark_pool_context.dp_block_net_vol.toLocaleString() }}
                 </p>
               </div>
             </div>

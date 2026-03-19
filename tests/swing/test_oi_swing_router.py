@@ -81,7 +81,10 @@ _MOCK_SCAN_RESULT = {
 
 _VALID_SETUP = _MOCK_SCAN_RESULT["setups"][0]
 
-_CSV_BYTES = b"option_symbol,underlying_symbol,strike\nAAPL260320C00200000,AAPL,200.0\n"
+_CSV_BYTES = (
+    b"option_symbol,underlying_symbol,strike,dte,curr_oi,last_oi,oi_diff_plain\n"
+    b"AAPL260420C00200000,AAPL,200.0,35,6000,500,5500\n"
+)
 
 
 # ===========================================================================

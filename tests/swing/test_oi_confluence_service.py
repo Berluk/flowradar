@@ -101,7 +101,13 @@ class TestComputeConfluenceStatus:
 class TestAddDpBias:
 
     def _label(self, net_cvd: float) -> str:
-        df = pl.DataFrame({"dp_computed_net_cvd": [net_cvd]})
+        # _add_dp_bias now requires all three CVD columns.
+        # Set block = net_cvd, intraday = 0 so dp_bias_label matches net_cvd sign.
+        df = pl.DataFrame({
+            "dp_computed_net_cvd": [net_cvd],
+            "dp_block_cvd_sum": [net_cvd],
+            "dp_intraday_cvd_institutional": [0.0],
+        })
         return _add_dp_bias(df)["dp_bias_label"][0]
 
     def test_strongly_positive_cvd_is_bullish(self):

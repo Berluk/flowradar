@@ -121,15 +121,15 @@ logs-frontend:
 	tail -f /tmp/whalepool_frontend.log
 
 backend:
-        uv run python -m uvicorn backend.main:app --reload --port 8000
+	uv run python -m uvicorn backend.main:app --reload --port 8000
 
 # ── SETUP ─────────────────────────────────────────────────────────────────────
 
 install:
-        uv sync
+	uv sync
 
 install-dev:
-        uv sync --dev
+	uv sync --dev
 
 frontend:
 	cd frontend && npm run dev

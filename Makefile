@@ -5,7 +5,7 @@ WHALE_LEGACY  = whale_pool_feed_legacy.py
 WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev lint format format-check
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev lint format format-check django django-check django-migrate django-migrations django-admin-superuser migrate-data migrate-data-apply migrate
 
 help:
 	@echo "🛠️  FlowRadar Dark Pool Toolset"
@@ -137,7 +137,39 @@ logs-frontend:
 backend:
 	uv run python -m uvicorn backend.main:app --reload --port 8000
 
-# ── SETUP ─────────────────────────────────────────────────────────────────────
+# ── DJANGO (migration target) ──────────────────────────────────────────────────
+
+.PHONY: django django-check django-migrate django-migrations django-admin-superuser migrate-data
+
+django:
+	$(PYTHON) manage.py runserver 8000
+
+django-check:
+	$(PYTHON) manage.py check
+
+django-migrate:
+	$(PYTHON) manage.py makemigrations
+	$(PYTHON) manage.py migrate
+
+django-migrations:
+	$(PYTHON) manage.py makemigrations
+
+migrate:
+	$(PYTHON) manage.py migrate
+
+django-admin-superuser:
+	$(PYTHON) manage.py createsuperuser
+
+migrate-data:
+	@echo "🗄️  Migrating SQLite → PostgreSQL (dry-run)..."
+	$(PYTHON) scripts/migrate_sqlite_to_pg.py
+	@echo ""
+	@echo "   Run: make migrate-data-apply  to apply"
+
+migrate-data-apply:
+	$(PYTHON) scripts/migrate_sqlite_to_pg.py --apply
+
+
 
 install:
 	uv sync

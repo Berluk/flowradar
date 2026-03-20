@@ -9,6 +9,7 @@ mkdir -p "$PID_DIR"
 
 # ── Czyszczenie poprzednich procesów ────────────────────────
 lsof -ti:8000 | xargs kill -9 2>/dev/null; sleep 0.3
+lsof -ti:8001 | xargs kill -9 2>/dev/null; sleep 0.3
 lsof -ti:5173 | xargs kill -9 2>/dev/null; sleep 0.3
 
 # ── Backend (FastAPI — port 8000) ────────────────────────────

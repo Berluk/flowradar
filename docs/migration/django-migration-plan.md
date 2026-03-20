@@ -298,16 +298,16 @@ Decision should be recorded in `vue-fe-reference.md` before Phase 3.
 
 ### Checklist
 
-- [x] Run full test suite — confirm 0 failures: `pytest tests/`
+- [x] Run full test suite — confirm 0 failures: `pytest tests/` (293 passed, 2026-03-20)
 - [x] Git tag current state: `git tag v-pre-django-migration`
-- [ ] Backup all Parquet lakes to `backups/` with manual timestamp prefix
-- [ ] Backup `whale_history.db` → `backups/whale_history_pre_migration.db`
+- [x] Backup all Parquet lakes to `backups/` with manual timestamp prefix (`pre_migration_*_20260320_*.parquet`)
+- [x] Backup `whale_history.db` → `backups/whale_history_pre_migration.db`
 - [x] Install PostgreSQL locally (ARM Homebrew: `brew install postgresql@16`)
-- [ ] Create local dev database: `createdb flowradar_dev`
+- [x] Create local dev database: `createdb flowradar_dev` (UTF8, owner: lukasz)
 - [x] Migrate to `uv`: `pyproject.toml` + `uv.lock` replace `backend/requirements.txt`
 - [x] `psycopg2-binary` added to `pyproject.toml` — already installed via `uv sync`
 - [x] Python upgraded: 3.10.7 x86_64 → 3.12.13 arm64 (native Apple Silicon)
-- [ ] Confirm `start.sh` / `stop.sh` work as expected (baseline)
+- [x] Confirm `start.sh` / `stop.sh` work as expected (baseline — `/api/health` → 200 OK)
 
 ---
 
@@ -651,4 +651,3 @@ These must be answered before the relevant phase begins:
 - [ ] `pyproject.toml` — update package metadata if relevant
 - [ ] `pytest.ini` — configure `DJANGO_SETTINGS_MODULE` for test runner
 - [ ] `tests/conftest.py` — replace FastAPI `TestClient` with Django test client fixtures
-

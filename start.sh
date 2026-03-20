@@ -13,7 +13,7 @@ lsof -ti:5173 | xargs kill -9 2>/dev/null; sleep 0.3
 
 # ── Backend ───────────────────────────────────────────────────
 echo "▶ Starting backend  → http://localhost:8000"
-nohup "$REPO/env/bin/python" -m uvicorn backend.main:app --port 8000 --reload \
+nohup "$REPO/.venv/bin/python" -m uvicorn backend.main:app --port 8000 --reload \
     > /tmp/whalepool_backend.log 2>&1 &
 echo $! > "$PID_DIR/backend.pid"
 

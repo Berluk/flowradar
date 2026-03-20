@@ -1,11 +1,11 @@
-PYTHON = python3
+PYTHON = .venv/bin/python
 CLEANUP_SCRIPT = cleanup_charts.py
 WHALE_SCRIPT  = whale_pool_feed.py
 WHALE_LEGACY  = whale_pool_feed_legacy.py
 WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev
 
 help:
 	@echo "🛠️  FlowRadar Dark Pool Toolset"
@@ -121,7 +121,15 @@ logs-frontend:
 	tail -f /tmp/whalepool_frontend.log
 
 backend:
-	source env/bin/activate && python -m uvicorn backend.main:app --reload --port 8000
+        uv run python -m uvicorn backend.main:app --reload --port 8000
+
+# ── SETUP ─────────────────────────────────────────────────────────────────────
+
+install:
+        uv sync
+
+install-dev:
+        uv sync --dev
 
 frontend:
 	cd frontend && npm run dev

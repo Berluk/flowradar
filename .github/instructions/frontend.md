@@ -2,6 +2,21 @@
 
 ---
 
+> 📋 **MIGRATION CONTEXT — Phase 2 will add auth to the frontend**
+>
+> Vue 3 stays as-is. The following will be added during Django migration Phase 2:
+> - `stores/authStore.ts` — user state, JWT token, login/logout
+> - `composables/useAuth.ts` — token lifecycle, 401 handling, auto-refresh
+> - `views/LoginView.vue` + `views/RegisterView.vue`
+> - `router/index.ts` — auth guards on all existing routes
+> - All stores will need `Authorization: Bearer <token>` header on API calls
+> - `useSSE.ts` — SSE auth strategy TBD (cookie or URL token — see Phase 2 open question)
+>
+> Full FE change list: [`docs/migration/django-migration-plan.md`](../../docs/migration/django-migration-plan.md) → "Frontend Changes Required"
+> FE reference doc (patterns, auth guide): `docs/migration/vue-fe-reference.md` *(TODO — write in Phase 2)*
+
+---
+
 ## Stack
 
 - **Vue 3** — Composition API (`<script setup>`)
@@ -72,12 +87,14 @@ export const useAnalysisStore = defineStore('analysis', () => {
 
 ### Store map
 
-| Store | Responsibility |
-|---|---|
-| `analysisStore.ts` | Main + Legacy analysis state, upload logs, integrity results |
-| `betaStore.ts` | Beta analysis state |
-| `marketQuotesStore.ts` | Live ticker quotes |
-| `watchlistStore.ts` | User watchlist (persisted to localStorage) |
+| Store | Responsibility | Status |
+|---|---|---|
+| `analysisStore.ts` | Main + Legacy analysis state, upload logs, integrity results | ✅ Exists |
+| `betaStore.ts` | Beta analysis state | ✅ Exists |
+| `marketQuotesStore.ts` | Live ticker quotes | ✅ Exists |
+| `watchlistStore.ts` | User watchlist (persisted to localStorage) | ✅ Exists |
+| `swingStore.ts` | OI swing scanner state | ✅ Exists |
+| `authStore.ts` | User state, JWT token, `login()`, `logout()`, `fetchMe()` | ⏳ Phase 2 |
 
 ---
 
@@ -196,12 +213,15 @@ const hasData = computed(() => store.logs.length > 0)
 
 ## Frontend File Map
 
+### ✅ Existing files
+
 | File | Responsibility |
 |---|---|
 | `views/MainView.vue` | Main tab — upload + analysis (main lake) |
 | `views/LegacyView.vue` | Legacy tab — upload + analysis (legacy lake) |
 | `views/BetaView.vue` | Beta tab — upload + beta analysis |
 | `views/HistoryView.vue` | Analysis run history |
+| `views/SwingView.vue` | OI swing scanner |
 | `views/GuideView.vue` | User guide / documentation |
 | `components/CsvUpload.vue` | File drop zone + upload button — emits `upload` event |
 | `components/LiveTerminal.vue` | Scrolling terminal — displays SSE log lines |
@@ -218,6 +238,28 @@ const hasData = computed(() => store.logs.length > 0)
 | `i18n/pl.ts` | Polish strings |
 | `router/index.ts` | Vue Router — all routes |
 | `data/tickers.ts` | Static ticker list |
+
+### ⏳ Files to add in Phase 2 (auth)
+
+| File | Responsibility |
+|---|---|
+| `stores/authStore.ts` | User state, JWT token, `isAuthenticated`, `login()`, `logout()`, `fetchMe()` |
+| `composables/useAuth.ts` | Token lifecycle: `localStorage`, `Authorization` header, 401 → refresh → redirect |
+| `views/LoginView.vue` | Email + password login form |
+| `views/RegisterView.vue` | Registration form |
+
+### ⏳ Files to update in Phase 2-3
+
+| File | Required change |
+|---|---|
+| `router/index.ts` | Add `meta: { requiresAuth: true }` + `beforeEach` navigation guard |
+| `stores/analysisStore.ts` | Add `Authorization: Bearer` header to all `fetch` / `EventSource` calls |
+| `stores/betaStore.ts` | Same as above |
+| `stores/swingStore.ts` | Same as above |
+| `stores/marketQuotesStore.ts` | Same as above |
+| `composables/useSSE.ts` | Auth strategy for `EventSource` (cookie or URL token — TBD Phase 2) |
+| `i18n/en.ts` | Add auth strings: login, logout, register, session expired |
+| `i18n/pl.ts` | Same in Polish |
 
 ---
 

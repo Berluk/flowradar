@@ -41,7 +41,7 @@ Never write files via terminal (no `echo >`, no heredoc, no `python -c "...write
 cd /Users/lukasz/flowradar && python -m pytest tests/ -v --tb=short 2>&1 | tail -30
 
 # CORRECT — chained with &&
-cd /Users/lukasz/flowradar && source env/bin/activate && python lake_integrity.py 2>&1
+cd /Users/lukasz/flowradar && source .venv/bin/activate && python lake_integrity.py 2>&1
 
 # WRONG — multi-line python -c
 python3 -c "
@@ -105,7 +105,9 @@ No output in 3s = run recovery above.
 
 | Task | Command |
 |---|---|
-| Activate venv | `source /Users/lukasz/flowradar/env/bin/activate` |
+| Activate venv | `source /Users/lukasz/flowradar/.venv/bin/activate` |
+| Install deps | `uv sync --dev` |
+| Add package | `uv add <package>` |
 | Start app | `make start` (isBackground=true) |
 | Stop app | `make stop` |
 | Unit tests | `python -m pytest tests/main/ tests/legacy/ -v --tb=short 2>&1 \| tail -30` |

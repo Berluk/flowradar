@@ -14,7 +14,14 @@ The platform now includes two complementary analytical pipelines:
 ## Requirements
 
 ```bash
-pip install polars pandas yfinance matplotlib pyarrow pytest
+# Install uv (package manager) — one time
+brew install uv
+
+# Install all dependencies + dev tools
+uv sync --dev
+
+# Activate venv
+source .venv/bin/activate
 ```
 
 ---
@@ -258,9 +265,8 @@ flowradar/
 ├── backups/                        ← automatic lake backups
 │
 ├── backend/
-│   ├── main.py                     ← FastAPI app entry point
+│   ├── main.py                     ← FastAPI app entry point (⚠️ deprecated — migration in progress)
 │   ├── .env                        ← secrets (GEMINI_API_KEY etc.) — never commit
-│   ├── requirements.txt
 │   ├── routers/
 │   │   ├── analysis.py             ← SSE: whale pool main
 │   │   ├── analysis_beta.py        ← SSE: beta engine

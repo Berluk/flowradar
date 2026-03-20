@@ -1,14 +1,24 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Activity, FlaskConical, History, Waves, BookOpen, TestTube2, TrendingUp } from 'lucide-vue-next'
+import { Activity, FlaskConical, History, Waves, BookOpen, TestTube2, TrendingUp, LogOut, User } from 'lucide-vue-next'
 import LangSwitcher from './components/LangSwitcher.vue'
 import MarketStatus from './components/MarketStatus.vue'
 import DataTicker from './components/DataTicker.vue'
+import { useAuthStore } from './stores/authStore'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const authStore = useAuthStore()
+
+// Rehydrate user profile on app load (token already in localStorage)
+onMounted(async () => {
+  if (authStore.isAuthenticated && !authStore.user) {
+    await authStore.fetchMe()
+  }
+})
 
 const tabs = [
   { name: 'main',    labelKey: 'nav.whalePool', path: '/',        icon: Activity,     accent: 'text-accent-cyan' },
@@ -21,6 +31,11 @@ const tabs = [
 
 function isActive(path: string) {
   return route.path === path
+}
+
+async function handleLogout() {
+  authStore.logout()
+  await router.push('/login')
 }
 </script>
 
@@ -38,8 +53,8 @@ function isActive(path: string) {
             <span class="text-xs text-gray-600 font-mono hidden sm:block">Dark Pool</span>
           </div>
 
-          <!-- Tabs -->
-          <div class="flex gap-1">
+          <!-- Tabs (only when authenticated) -->
+          <div v-if="authStore.isAuthenticated" class="flex gap-1">
             <button
               v-for="tab in tabs"
               :key="tab.name"
@@ -55,6 +70,22 @@ function isActive(path: string) {
           <div class="ml-auto flex items-center gap-3">
             <MarketStatus />
             <LangSwitcher />
+
+            <!-- User menu (authenticated) -->
+            <template v-if="authStore.isAuthenticated">
+              <div class="flex items-center gap-2 text-gray-400 text-xs font-mono">
+                <User class="w-3.5 h-3.5" />
+                <span class="hidden sm:block">{{ authStore.user?.username ?? '…' }}</span>
+              </div>
+              <button
+                class="flex items-center gap-1.5 text-gray-500 hover:text-red-400 text-xs transition-colors"
+                :title="t('nav.logout')"
+                @click="handleLogout"
+              >
+                <LogOut class="w-3.5 h-3.5" />
+                <span class="hidden sm:block">{{ t('nav.logout') }}</span>
+              </button>
+            </template>
           </div>
         </div>
       </div>

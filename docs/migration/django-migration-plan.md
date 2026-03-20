@@ -4,17 +4,12 @@
 > This document covers the backend migration strategy and phased execution plan.
 > Two companion documents must be written before Phase 3 starts:
 >
-> - **`docs/migration/django-be-reference.md`** — Django project structure,
->   app layout, DRF patterns, SSE implementation guide, and conventions
->   for the new backend. Reference for all BE work during migration.
+> - **`docs/migration/django-be-reference.md`** — ✅ Created in Phase 1. Fill in
+>   DRF patterns, SSE implementation guide, and auth conventions during Phase 2 & 3.
 >
-> - **`docs/migration/vue-fe-reference.md`** — Vue 3 changes required:
->   auth store, protected routes, token handling, login/register views,
->   and any SSE contract changes. Reference for all FE work during migration.
->
-> Neither document exists yet. They should be drafted during Phase 1
-> (when the Django project structure is decided) and Phase 2 (when auth
-> endpoints are defined), respectively.
+> - **`docs/migration/vue-fe-reference.md`** — ✅ Written in Phase 2.
+>   Documents: auth store, protected routes, token handling, login/register views,
+>   SSE auth decision (open — resolve before Phase 3).
 
 ---
 
@@ -298,16 +293,16 @@ Decision should be recorded in `vue-fe-reference.md` before Phase 3.
 
 ### Checklist
 
-- [x] Run full test suite — confirm 0 failures: `pytest tests/` (293 passed, 2026-03-20)
-- [x] Git tag current state: `git tag v-pre-django-migration`
-- [x] Backup all Parquet lakes to `backups/` with manual timestamp prefix (`pre_migration_*_20260320_*.parquet`)
-- [x] Backup `whale_history.db` → `backups/whale_history_pre_migration.db`
-- [x] Install PostgreSQL locally (ARM Homebrew: `brew install postgresql@16`)
-- [x] Create local dev database: `createdb flowradar_dev` (UTF8, owner: lukasz)
-- [x] Migrate to `uv`: `pyproject.toml` + `uv.lock` replace `backend/requirements.txt`
-- [x] `psycopg2-binary` added to `pyproject.toml` — already installed via `uv sync`
-- [x] Python upgraded: 3.10.7 x86_64 → 3.12.13 arm64 (native Apple Silicon)
-- [x] Confirm `start.sh` / `stop.sh` work as expected (baseline — `/api/health` → 200 OK)
+- ✅ Run full test suite — confirm 0 failures: `pytest tests/` (293 passed, 2026-03-20)
+- ✅ Git tag current state: `git tag v-pre-django-migration`
+- ✅ Backup all Parquet lakes to `backups/` with manual timestamp prefix (`pre_migration_*_20260320_*.parquet`)
+- ✅ Backup `whale_history.db` → `backups/whale_history_pre_migration.db`
+- ✅ Install PostgreSQL locally (ARM Homebrew: `brew install postgresql@16`)
+- ✅ Create local dev database: `createdb flowradar_dev` (UTF8, owner: lukasz)
+- ✅ Migrate to `uv`: `pyproject.toml` + `uv.lock` replace `backend/requirements.txt`
+- ✅ `psycopg2-binary` added to `pyproject.toml` — already installed via `uv sync`
+- ✅ Python upgraded: 3.10.7 x86_64 → 3.12.13 arm64 (native Apple Silicon)
+- ✅ Confirm `start.sh` / `stop.sh` work as expected (baseline — `/api/health` → 200 OK)
 
 ---
 
@@ -334,22 +329,22 @@ whitenoise>=6.7               # static file serving (charts)
 
 ### Checklist
 
-- [ ] `django-admin startproject flowradar .` (repo root as project root)
-- [ ] Create `flowradar/settings/base.py`, `development.py`, `production.py`
-- [ ] Configure `DATABASES` pointing to `flowradar_dev` PostgreSQL
-- [ ] Configure `django-cors-headers` — same origins as current `CORSMiddleware`:
+- ✅ `django-admin startproject flowradar .` (repo root as project root)
+- ✅ Create `flowradar/settings/base.py`, `development.py`, `production.py`
+- ✅ Configure `DATABASES` pointing to `flowradar_dev` PostgreSQL
+- ✅ Configure `django-cors-headers` — same origins as current `CORSMiddleware`:
       `CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"]`
-- [ ] Configure `ASGI_APPLICATION = "flowradar.asgi.application"` for async view support
-- [ ] Configure `whitenoise` for chart static file serving:
+- ✅ Configure `ASGI_APPLICATION = "flowradar.asgi.application"` for async view support
+- ✅ Configure `whitenoise` for chart static file serving:
       `WHITENOISE_ROOT` or custom `MEDIA_ROOT` for `charts_whale/`, `charts_whale_legacy/`, `charts_whale_beta/`
-- [ ] Create `apps/analysis/` app — migrate `AnalysisRun` model from SQLAlchemy to Django ORM
-- [ ] Write data migration script: `scripts/migrate_sqlite_to_pg.py`
+- ✅ Create `apps/analysis/` app — migrate `AnalysisRun` model from SQLAlchemy to Django ORM
+- ✅ Write data migration script: `scripts/migrate_sqlite_to_pg.py`
       reads `whale_history.db` → inserts rows into PostgreSQL `analysis_runs`
-- [ ] Run `manage.py makemigrations && manage.py migrate` — verify schema in PostgreSQL
-- [ ] Register `AnalysisRun` in Django Admin — verify `/admin` works
-- [ ] Verify Parquet lake absolute paths work: `LAKE_ROOT = Path(settings.BASE_DIR)` pattern
-- [ ] Verify `manage.py runserver` starts without errors
-- [ ] FastAPI still starts independently via `uvicorn backend.main:app` (no regression)
+- ✅ Run `manage.py makemigrations && manage.py migrate` — verify schema in PostgreSQL
+- ✅ Register `AnalysisRun` in Django Admin — verify `/admin` works
+- ✅ Verify Parquet lake absolute paths work: `LAKE_ROOT = Path(settings.BASE_DIR)` pattern
+- ✅ Verify `manage.py runserver` starts without errors
+- ✅ FastAPI still starts independently via `uvicorn backend.main:app` (no regression)
 
 ### Key setting pattern for Parquet paths
 
@@ -390,30 +385,31 @@ dj-rest-auth>=7.0              # DRF-friendly auth endpoints (wraps allauth)
 ### Checklist
 
 **Backend:**
-- [ ] Create `apps/accounts/` app
-- [ ] Custom `User` model extending `AbstractUser`:
+- [x] Create `apps/accounts/` app
+- [x] Custom `User` model extending `AbstractUser`:
       add `plan_tier = CharField(default="free")`, `is_beta_tester = BooleanField(default=False)`
-- [ ] `AUTH_USER_MODEL = "accounts.User"` in `settings/base.py`
+- [x] `AUTH_USER_MODEL = "accounts.User"` in `settings/base.py`
       ⚠️ Must be set before first migration — cannot change later without resetting DB
-- [ ] Configure `django-allauth` + `dj-rest-auth`:
-      endpoints: `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/token/refresh`
-- [ ] Configure `djangorestframework-simplejwt`:
+- [x] Configure `django-allauth` + `djangorestframework-simplejwt`:
+      endpoints: `/api/auth/register`, `/api/auth/login`, `/api/auth/token/refresh`
+      Note: custom DRF views used instead of dj-rest-auth (simpler, no version compat issues)
+- [x] Configure `djangorestframework-simplejwt`:
       `ACCESS_TOKEN_LIFETIME = timedelta(minutes=60)`, `REFRESH_TOKEN_LIFETIME = timedelta(days=7)`
-- [ ] Add `GET /api/auth/me` endpoint returning current user profile
-- [ ] Register `User` model in Django Admin
-- [ ] `manage.py makemigrations accounts && manage.py migrate`
-- [ ] Manual test: register → login → get `/api/auth/me` → token refresh cycle
+- [x] Add `GET /api/auth/me` endpoint returning current user profile
+- [x] Register `User` model in Django Admin
+- [x] `manage.py makemigrations accounts && manage.py migrate`
+- [x] Manual test: register → login → get `/api/auth/me` → token refresh cycle ✅ 2026-03-20
 
 **Frontend (see `vue-fe-reference.md` when written):**
-- [ ] `stores/authStore.ts` — `user`, `accessToken`, `isAuthenticated`, `login()`, `logout()`, `fetchMe()`
-- [ ] `composables/useAuth.ts` — store token in `localStorage`, attach `Authorization: Bearer` to all requests,
+- [x] `stores/authStore.ts` — `user`, `accessToken`, `isAuthenticated`, `login()`, `logout()`, `fetchMe()`
+- [x] `composables/useAuth.ts` — store token in `localStorage`, attach `Authorization: Bearer` to all requests,
       intercept 401 → refresh → retry → redirect to login if refresh fails
-- [ ] `views/LoginView.vue` — email/password form, calls `authStore.login()`
-- [ ] `views/RegisterView.vue` — registration form
-- [ ] `router/index.ts` — `beforeEach` guard: if `meta.requiresAuth` and not `isAuthenticated` → redirect `/login`
-- [ ] Add route `/login` and `/register` without auth guard
-- [ ] Mark all existing routes as `meta: { requiresAuth: true }`
-- [ ] i18n: add auth strings to `en.ts` and `pl.ts`
+- [x] `views/LoginView.vue` — email/password form, calls `authStore.login()`
+- [x] `views/RegisterView.vue` — registration form
+- [x] `router/index.ts` — `beforeEach` guard: if `meta.requiresAuth` and not `isAuthenticated` → redirect `/login`
+- [x] Add route `/login` and `/register` without auth guard
+- [x] Mark all existing routes as `meta: { requiresAuth: true }`
+- [x] i18n: add auth strings to `en.ts` and `pl.ts`
 
 ---
 

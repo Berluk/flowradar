@@ -11,11 +11,21 @@ mkdir -p "$PID_DIR"
 lsof -ti:8000 | xargs kill -9 2>/dev/null; sleep 0.3
 lsof -ti:5173 | xargs kill -9 2>/dev/null; sleep 0.3
 
-# ── Backend ───────────────────────────────────────────────────
+# ── Backend (FastAPI — port 8000) ────────────────────────────
 echo "▶ Starting backend  → http://localhost:8000"
 nohup "$REPO/.venv/bin/python" -m uvicorn backend.main:app --port 8000 --reload \
     > /tmp/whalepool_backend.log 2>&1 &
 echo $! > "$PID_DIR/backend.pid"
+
+# ── Django (migration phase — port 8001) ────────────────────
+# ⚠️ MIGRATION: Django runs alongside FastAPI during Phases 2-3.
+# Auth endpoints (/api/auth/*) are served from Django on port 8001.
+# Remove this block and update to port 8000 after Phase 3 completes.
+echo "▶ Starting Django   → http://localhost:8001"
+DJANGO_SETTINGS_MODULE=flowradar.settings.development \
+nohup "$REPO/.venv/bin/python" -m uvicorn flowradar.asgi:application --port 8001 --reload \
+    > /tmp/whalepool_django.log 2>&1 &
+echo $! > "$PID_DIR/django.pid"
 
 # ── Frontend ──────────────────────────────────────────────────
 echo "▶ Starting frontend → http://localhost:5173"

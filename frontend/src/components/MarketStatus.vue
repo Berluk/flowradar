@@ -117,4 +117,3 @@ onUnmounted(() => clearInterval(timer))
     </span>
   </div>
 </template>
-

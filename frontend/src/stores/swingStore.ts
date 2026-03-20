@@ -298,4 +298,3 @@ export const useSwingStore = defineStore('swing', () => {
     openDrawer, closeDrawer, clearScan, clearSearch,
   }
 })
-

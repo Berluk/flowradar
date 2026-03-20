@@ -29,6 +29,16 @@ urlpatterns = [
     path("api/health", health),
     # ── Auth endpoints (Phase 2) ───────────────────────────────────────────────
     path("api/auth/", include("apps.accounts.urls")),
+    # ── Analysis + History endpoints (Phase 3) ────────────────────────────────
+    path("api/", include("apps.analysis.urls")),
+    # ── Lake upload + status endpoints (Phase 3) ──────────────────────────────
+    path("api/", include("apps.lake.urls")),
+    # ── Market quotes (Phase 3) ───────────────────────────────────────────────
+    path("api/", include("apps.market.urls")),
+    # ── AI interpretation (Phase 3) ───────────────────────────────────────────
+    path("api/", include("apps.ai.urls")),
+    # ── OI Swing scanner (Phase 3) ────────────────────────────────────────────
+    path("api/v1/", include("apps.oi_swing.urls")),
     # ── Chart static files (served by Django in dev, nginx/WhiteNoise in prod) ─
     path(
         "api/charts/main/<path:path>",

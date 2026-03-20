@@ -137,4 +137,3 @@ No output in 3s = run recovery above.
 3. **Heredoc → NEVER**
 4. **Frozen terminal → `osascript` recovery**
 5. **Servers → `isBackground: true`**
-

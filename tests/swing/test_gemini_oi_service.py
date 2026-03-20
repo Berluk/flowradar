@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from backend.services.gemini_oi_service import (
+from services.gemini_oi_service import (
     _build_swing_prompt,
     _compress_setup,
     stream_batch_summary,
@@ -203,7 +203,7 @@ class TestStreamSwingInterpretation:
         mock_client = _mock_client(["Setup: ", "CONVERGENT ", "signal confirmed."])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
@@ -215,7 +215,7 @@ class TestStreamSwingInterpretation:
         mock_client = _mock_client(["", "Valid chunk", "", "Another valid"])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
@@ -232,7 +232,7 @@ class TestStreamSwingInterpretation:
         mock_client.aio = mock_aio
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             with pytest.raises(RuntimeError, match="Gemini OI swing API call failed"):
                 async for _ in stream_swing_interpretation(_full_setup()):
@@ -251,7 +251,7 @@ class TestStreamSwingInterpretation:
         mock_client.aio = mock_aio
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             with pytest.raises(RuntimeError, match="model quota exceeded"):
                 async for _ in stream_swing_interpretation(_full_setup()):
@@ -283,9 +283,9 @@ class TestStreamSwingInterpretation:
 
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
             patch(
-                "backend.services.gemini_oi_service._build_swing_prompt",
+                "services.gemini_oi_service._build_swing_prompt",
                 side_effect=capturing_build,
             ),
         ):
@@ -325,7 +325,7 @@ class TestStreamBatchSummary:
         mock_client = _mock_client(["Top 3 setups: ", "AAPL, TSLA, NVDA"])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup(), _full_setup("TSLA")]):
@@ -337,7 +337,7 @@ class TestStreamBatchSummary:
         mock_client = _mock_client(["", "Macro read: ", "", "Risk-on sentiment."])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup()]):
@@ -354,7 +354,7 @@ class TestStreamBatchSummary:
         mock_client.aio = mock_aio
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
         ):
             with pytest.raises(RuntimeError, match="Gemini OI batch API call failed"):
                 async for _ in stream_batch_summary([_full_setup()]):

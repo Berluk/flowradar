@@ -81,4 +81,3 @@ export const useWatchlistStore = defineStore('watchlist', () => {
 
   return { items, addTicker, removeTicker, hasTicker, isFull, MAX_ITEMS }
 })
-

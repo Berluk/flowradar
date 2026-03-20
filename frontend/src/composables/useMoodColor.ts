@@ -40,4 +40,3 @@ export function clearMoodColor() {
   document.documentElement.style.setProperty('--mood-opacity', '0')
   if (resetTimer) clearTimeout(resetTimer)
 }
-

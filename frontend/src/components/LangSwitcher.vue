@@ -30,4 +30,3 @@ function select(code: Locale) {
     </button>
   </div>
 </template>
-

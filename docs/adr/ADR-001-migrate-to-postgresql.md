@@ -81,4 +81,3 @@ against PostgreSQL). JSON field support (`jsonb`) is superior in PostgreSQL.
 ### MongoDB / NoSQL
 Rejected. The data model is relational (Users → SubscriptionPlans → AnalysisRuns).
 Django ORM is SQL-native. NoSQL would require abandoning Django ORM entirely.
-

@@ -74,4 +74,3 @@ function regimeColor(regime: string): string {
     </div>
   </div>
 </template>
-

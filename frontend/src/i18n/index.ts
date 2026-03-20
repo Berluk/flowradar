@@ -18,4 +18,3 @@ export function setLocale(locale: Locale) {
   localStorage.setItem('locale', locale)
   document.documentElement.lang = locale
 }
-

@@ -6,14 +6,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // ── Django auth endpoints (Phase 2+) — port 8001 ─────────────────────
-      // ⚠️ MIGRATION: must be listed BEFORE the general /api rule (first match wins)
-      // Remove and point /api to 8000 after Phase 3 completes (FastAPI removed)
-      '/api/auth': {
-        target: 'http://localhost:8001',
-        changeOrigin: true,
-      },
-      // ── FastAPI (all other /api/* endpoints) — port 8000 ─────────────────
+      // ── Django (all /api/* endpoints) — port 8000 ────────────────────────
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,

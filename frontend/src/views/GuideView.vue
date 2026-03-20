@@ -600,4 +600,3 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
 
   </div>
 </template>
-

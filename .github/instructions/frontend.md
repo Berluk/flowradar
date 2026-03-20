@@ -275,4 +275,3 @@ cd frontend && npm run build 2>&1 | tail -20
 # Type check
 cd frontend && npx vue-tsc --noEmit 2>&1 | tail -20
 ```
-

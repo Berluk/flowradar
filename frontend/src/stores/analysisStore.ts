@@ -107,4 +107,3 @@ export const useAnalysisStore = defineStore('analysis', () => {
     fetchLakeStatus, fetchHistory, deleteRun,
   }
 })
-

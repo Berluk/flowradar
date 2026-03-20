@@ -4,18 +4,9 @@
 
 ---
 
-> ⚠️ **MIGRATION IN PROGRESS — Read before writing any backend code**
->
-> The backend is being migrated from **FastAPI → Django 5 + DRF**.
-> PostgreSQL replaces SQLite. Full plan: [`docs/migration/django-migration-plan.md`](../docs/migration/django-migration-plan.md)
->
-> **Rules during migration:**
-> - ❌ Do NOT add new features or endpoints to `backend/` (FastAPI)
-> - ❌ Do NOT add new SQLAlchemy models to `backend/models/`
-> - ❌ Do NOT add new tables to SQLite / `init_db()`
-> - ✅ Bug fixes to existing FastAPI endpoints are allowed
-> - ✅ All new backend code goes into `apps/<app>/` (Django)
-> - ✅ Core algorithms (`whale_pool_feed.py`, Polars, lake ops) — change freely, framework-agnostic
+> ✅ **Phases 0–3 COMPLETE** — Backend migrated to **Django 5 + DRF + PostgreSQL**.
+> `backend/` (FastAPI) has been deleted. All API endpoints live in `apps/`.
+> **Next: Phase 4 — Billing (dj-stripe)**. Full plan: [`docs/migration/django-migration-plan.md`](../docs/migration/django-migration-plan.md)
 
 ---
 
@@ -35,18 +26,18 @@ Detects when large institutions start building or exiting positions over days/we
 
 **Core stack:**
 
-| Layer | Current (pre-migration) | Target (post-migration) |
-|---|---|---|
-| Backend | Python 3.12.13 arm64, **FastAPI**, SSE streaming | Python 3.12.13 arm64, **Django 5 + DRF**, SSE streaming |
-| Dep management | `uv` + `pyproject.toml` + `uv.lock` | **unchanged** |
-| API auth | None | `django-allauth` + `djangorestframework-simplejwt` |
-| Billing | None | `dj-stripe` (Stripe subscriptions) |
-| Admin | None | Django Admin |
-| Data | Polars (lake ops), Pandas (yfinance compat only) | **unchanged** |
-| Storage | Parquet lakes + **SQLite** (`whale_history.db`) | Parquet lakes + **PostgreSQL** |
-| Migrations | Hand-rolled `ALTER TABLE` in `init_db()` | `manage.py makemigrations` |
-| Frontend | Vue 3 + TypeScript + Tailwind (Vite) | **unchanged** + auth layer |
-| Tests | pytest (unit + integration) | **unchanged** |
+| Layer | Current |
+|---|---|
+| Backend | Python 3.12.13 arm64, **Django 5 + DRF**, SSE streaming (async `StreamingHttpResponse`) |
+| Dep management | `uv` + `pyproject.toml` + `uv.lock` |
+| API auth | `django-allauth` + `djangorestframework-simplejwt` (JWT) |
+| Billing | `dj-stripe` — Phase 4 (not yet active) |
+| Admin | Django Admin (`/admin/`) |
+| Data | Polars (lake ops), Pandas (yfinance compat only) |
+| Storage | Parquet lakes + **PostgreSQL** (`flowradar_dev`) |
+| Migrations | `manage.py makemigrations` |
+| Frontend | Vue 3 + TypeScript + Tailwind (Vite) + auth layer (authStore, LoginView, RegisterView) |
+| Tests | pytest (unit + integration) — 293 tests |
 
 ---
 
@@ -59,7 +50,7 @@ Detects when large institutions start building or exiting positions over days/we
 | `whale_pool_feed_beta.py` | `whale_pool_lake_beta.parquet` | Experimental |
 
 **Upload invariant:** Any CSV upload (from any FE tab) always ingests into **all three lakes**
-via `backend/services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
+via `services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
 
 ---
 
@@ -81,27 +72,28 @@ flowradar/
 ├── pyproject.toml                  # All dependencies (uv) — runtime + dev groups
 ├── uv.lock                         # Pinned lockfile — always commit
 ├── .python-version                 # 3.12.13 — read by pyenv + uv
+├── manage.py                       # Django entry point
 ├── whale_pool_feed.py              # Main CVD engine (tiered schema)
 ├── whale_pool_feed_legacy.py       # Legacy CVD engine
 ├── whale_pool_feed_beta.py         # Beta/experimental engine
 ├── lake_integrity.py               # Integrity checker (runs after every upload)
 ├── dark_pool_feed/                 # Source CSVs — dp-eod-report-YYYY-MM-DD.csv
 │
-├── apps/                           # ★ Django apps (migration target — add all new BE here)
+├── apps/                           # ★ Django apps — add all new backend code here
 │   ├── accounts/                   # User model, allauth, JWT auth
-│   ├── billing/                    # dj-stripe, SubscriptionPlan
+│   ├── billing/                    # dj-stripe, SubscriptionPlan (Phase 4)
 │   ├── analysis/                   # AnalysisRun model + SSE analysis endpoints
 │   ├── lake/                       # CSV upload + lake status
 │   ├── market/                     # Market quotes
 │   ├── ai/                         # Gemini AI endpoints
 │   └── oi_swing/                   # OI scanner endpoints
 │
-├── flowradar/                      # Django project config (migration target)
+├── flowradar/                      # Django project config
 │   ├── settings/                   # base.py / development.py / production.py
-│   ├── urls.py
-│   └── asgi.py                     # replaces backend/main.py
+│   ├── urls.py                     # Root URL conf — all /api/* prefixes
+│   └── asgi.py                     # ASGI entry point (uvicorn target)
 │
-├── services/                       # Moved from backend/services/ during migration
+├── services/                       # Framework-agnostic service layer
 │   ├── lake_ingestion.py           # ★ stream_all_lakes() — the upload invariant
 │   ├── whale_main_service.py
 │   ├── whale_legacy_service.py
@@ -109,35 +101,16 @@ flowradar/
 │   ├── gemini_service.py
 │   └── market_quotes_service.py
 │
-├── backend/                        # ⚠️ DEPRECATED — FastAPI (read-only during migration)
-│   ├── main.py                     # FastAPI app entry point — DO NOT add new features
-│   ├── routers/
-│   │   ├── lake.py                 # POST /api/lake/upload/* — universal ingestion
-│   │   ├── lake_beta.py            # POST /api/lake/beta/upload
-│   │   ├── analysis.py             # GET /api/analysis/stream
-│   │   ├── analysis_beta.py
-│   │   ├── history.py
-│   │   ├── market_quotes.py
-│   │   ├── ai_analysis.py
-│   │   └── oi_swing.py
-│   └── services/                   # Will move to /services/ during Phase 3
-│       ├── lake_ingestion.py       # ★ stream_all_lakes() — the upload invariant
-│       ├── whale_main_service.py
-│       ├── whale_legacy_service.py
-│       ├── whale_beta_service.py
-│       ├── gemini_service.py
-│       └── market_quotes_service.py
-│
 ├── frontend/src/
 │   ├── views/                      # MainView, LegacyView, BetaView, HistoryView, GuideView
-│   │                               # + LoginView, RegisterView (added in Phase 2)
+│   │                               # + LoginView, RegisterView (Phase 2)
 │   ├── components/                 # CsvUpload, IntegrityPanel, LiveTerminal, AiPanel, ...
 │   ├── stores/                     # analysisStore, betaStore, marketQuotesStore, watchlistStore
-│   │                               # + authStore (added in Phase 2)
-│   ├── composables/                # useSSE.ts, useMoodColor.ts, useAuth.ts (Phase 2)
+│   │                               # + authStore (Phase 2)
+│   ├── composables/                # useSSE.ts, useMoodColor.ts, useAuth.ts
 │   └── i18n/                       # en.ts + pl.ts
 │
-├── docs/                           # ★ Architecture docs (new)
+├── docs/                           # Architecture docs
 │   ├── README.md                   # Docs index
 │   ├── adr/                        # Architecture Decision Records
 │   │   ├── ADR-001-migrate-to-postgresql.md
@@ -146,8 +119,8 @@ flowradar/
 │   │   └── system-overview.md      # As-Is + To-Be ASCII diagrams
 │   └── migration/
 │       ├── django-migration-plan.md          # ★ Full 6-phase execution plan
-│       ├── django-be-reference.md            # TODO: write in Phase 1
-│       └── vue-fe-reference.md               # TODO: write in Phase 2
+│       ├── django-be-reference.md            # DRF patterns, SSE guide, auth conventions
+│       └── vue-fe-reference.md               # Auth store, protected routes, token handling
 │
 ├── tests/
 │   ├── main/                       # Unit tests — whale_pool_feed
@@ -157,7 +130,8 @@ flowradar/
 │
 └── scripts/
     ├── fix_phantom_date.py         # Remove phantom dates from lake (dry-run / --apply)
-    └── sync_legacy_lake.py         # Sync legacy lake from dark_pool_feed/
+    ├── sync_legacy_lake.py         # Sync legacy lake from dark_pool_feed/
+    └── migrate_sqlite_to_pg.py     # One-time SQLite → PostgreSQL data migration
 ```
 
 ---

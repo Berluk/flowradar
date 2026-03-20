@@ -55,6 +55,10 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "apps.accounts",
     "apps.analysis",
+    "apps.lake",
+    "apps.market",
+    "apps.ai",
+    "apps.oi_swing",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -193,6 +197,11 @@ CORS_ALLOWED_ORIGINS: list[str] = env.list(
     default=["http://localhost:5173", "http://localhost:3000"],
 )
 CORS_ALLOW_CREDENTIALS = True
+
+# ── File uploads ─────────────────────────────────────────────────────────────
+# Dark pool CSVs can exceed Django's 2.5 MB default — raise limit to 50 MB.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50 MB
 
 # ── Primary key type ──────────────────────────────────────────────────────────
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

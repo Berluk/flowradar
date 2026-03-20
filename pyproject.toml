@@ -20,12 +20,9 @@ dependencies = [
     "anyio",
     # ── External services ─────────────────────────────────────────────
     "google-genai>=1.0.0",
-    # ── FastAPI stack (deprecated — remove after Phase 3) ────────────
-    "fastapi==0.115.6",
+    # ── ASGI server + request handling (used by Django) ─────────────
     "uvicorn[standard]==0.32.1",
     "python-multipart==0.0.20",
-    "sse-starlette==2.2.1",
-    "sqlalchemy==2.0.36",
     "aiofiles==24.1.0",
     "pydantic==2.10.3",
     # ── Django stack (migration target) ───────────────────────────────
@@ -51,7 +48,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["backend*", "apps*", "flowradar*", "services*"]
+include = ["apps*", "flowradar*", "services*"]
 
 [project.scripts]
 whale-main   = "whale_pool_feed:analyze_quantamental_flow"
@@ -94,12 +91,16 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# backend/ is deprecated (FastAPI) — frozen during migration, do not fix lint here
-"backend/**/*.py" = ["E402", "B904", "F841", "F401", "B007"]
+# migrations are auto-generated — do not lint
+"*/migrations/*.py" = ["E402", "F401"]
+# services/ use sys.path.insert before importing repo-root modules — intentional
+"services/*.py" = ["E402"]
+# archive/ is frozen FastAPI code — do not lint
+".github/archive/**/*.py" = ["E402", "B904", "F841", "F401", "B007"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "backend", "flowradar", "services"]
-known-third-party = ["django", "rest_framework", "polars", "pandas", "fastapi"]
+known-first-party = ["apps", "flowradar", "services"]
+known-third-party = ["django", "rest_framework", "polars", "pandas"]
 
 [tool.ruff.format]
 # Black-compatible formatting

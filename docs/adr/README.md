@@ -34,4 +34,3 @@ Write an ADR when a decision:
 - [`docs/migration/django-migration-plan.md`](../migration/django-migration-plan.md) — Detailed execution plan for ADR-002
 - [`docs/architecture/system-overview.md`](../architecture/system-overview.md) — Current and target system architecture diagrams
 - [`.github/copilot-instructions.md`](../../.github/copilot-instructions.md) — Agent quick-start and project conventions
-

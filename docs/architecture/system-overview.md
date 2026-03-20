@@ -176,4 +176,3 @@ Migration status: **Pre-migration** (FastAPI stack active)
 - `authStore.ts` in Vue
 - Celery + Redis for background tasks
 - Production Docker setup
-

@@ -38,7 +38,6 @@ def init_db() -> None:
     The statement is guarded by a try/except so it's safe to run on every startup
     (SQLite raises OperationalError: 'duplicate column name' if the column exists).
     """
-    from backend.models.analysis_run import AnalysisRun
 
     Base.metadata.create_all(bind=engine)
 

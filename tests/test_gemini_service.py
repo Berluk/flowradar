@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.services.gemini_service import (
+from services.gemini_service import (
     _build_prompt,
     _filter_signal_lines,
     stream_ai_interpretation,
@@ -167,7 +167,7 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["Wynik: ", "ACCUMULATION ", "potwierdzona."])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("NVDA", '{"regime":"ACCUMULATION"}', []):
@@ -179,7 +179,7 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["Brak danych."])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_service.genai.Client", return_value=mock_client),
         ):
             result = []
             async for chunk in stream_ai_interpretation("AAPL", "", []):
@@ -196,7 +196,7 @@ class TestStreamAiInterpretation:
         mock_client.aio = mock_aio
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_service.genai.Client", return_value=mock_client),
         ):
             with pytest.raises(RuntimeError, match="Gemini API call failed"):
                 async for _ in stream_ai_interpretation("TSLA", "{}", []):
@@ -207,7 +207,7 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["", "Valid chunk", "", "Another valid"])
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("backend.services.gemini_service.genai.Client", return_value=mock_client),
+            patch("services.gemini_service.genai.Client", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("MSFT", "{}", []):

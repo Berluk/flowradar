@@ -413,19 +413,15 @@ dj-rest-auth>=7.0              # DRF-friendly auth endpoints (wraps allauth)
 
 ---
 
-## Phase 3: API Migration (FastAPI → DRF)
+## Phase 3: API Migration (FastAPI → DRF) ✅ DONE 2026-03-20
 
 **Duration:** Weeks 3-4 | **Risk:** High — core application functionality
 
-> ⚠️ Write `docs/migration/django-be-reference.md` before starting this phase.
-> It must document: DRF view patterns used, SSE implementation pattern,
-> error response format, pagination format, JWT auth on endpoints.
-
 ### Goals
-- All 17 API endpoints re-implemented in DRF
-- SSE streaming working via Django async views
-- All existing tests passing against new implementation
-- FastAPI removed
+- [x] All 17 API endpoints re-implemented in DRF
+- [x] SSE streaming working via Django async views
+- [x] All existing tests passing against new implementation (293 passed)
+- [x] FastAPI removed (`backend/` directory deleted)
 
 ### New dependencies
 
@@ -480,22 +476,22 @@ class AnalysisStreamView(APIView):
 
 ### Per-endpoint checklist (repeat for each endpoint above)
 
-- [ ] Write DRF view in appropriate `apps/<app>/views.py`
-- [ ] Write DRF serializer if needed
-- [ ] Register URL in `apps/<app>/urls.py` and include in `flowradar/urls.py`
-- [ ] Manual test against Vue frontend (confirm UI works)
-- [ ] Update pytest tests to use Django test client
-- [ ] Mark FastAPI router as deprecated with `# DEPRECATED — replaced in Phase 3`
+- [x] Write DRF view in appropriate `apps/<app>/views.py`
+- [x] Write DRF serializer if needed
+- [x] Register URL in `apps/<app>/urls.py` and include in `flowradar/urls.py`
+- [x] Manual test against Vue frontend (confirm UI works)
+- [x] Update pytest tests to use Django test client
+- [x] Mark FastAPI router as deprecated with `# DEPRECATED — replaced in Phase 3`
 
 ### After all endpoints migrated
 
-- [ ] Full test suite passes: `pytest tests/`
-- [ ] Vue frontend works end-to-end (all views, SSE streams, chart loading)
-- [ ] Remove `backend/` directory entirely
-- [ ] Remove `sse-starlette`, `fastapi`, `sqlalchemy` from `pyproject.toml` (`uv remove ...`)
-- [ ] Update `start.sh`: `uvicorn flowradar.asgi:application --port 8000 --reload`
-- [ ] Update `Makefile`: replace `uvicorn backend.main:app` with Django commands
-- [ ] Update `copilot-instructions.md`: new project map, new stack table
+- [x] Full test suite passes: `pytest tests/` — 293 passed ✅ 2026-03-20
+- [x] Vue frontend works end-to-end (all views, SSE streams, chart loading) ✅ 2026-03-20
+- [x] Remove `backend/` directory entirely ✅ 2026-03-20
+- [x] Remove `sse-starlette`, `fastapi`, `sqlalchemy` from `pyproject.toml` ✅ 2026-03-20
+- [x] Update `start.sh`: `uvicorn flowradar.asgi:application --port 8000 --reload` ✅ 2026-03-20
+- [x] Update `Makefile`: replace `uvicorn backend.main:app` with Django commands ✅ 2026-03-20
+- [x] Update `copilot-instructions.md`: new project map, new stack table ✅ 2026-03-20
 
 ---
 

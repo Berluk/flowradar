@@ -46,4 +46,3 @@ When making a significant architectural decision, create a new ADR:
 2. Number it sequentially: `ADR-003-...`
 3. Add it to [adr/README.md](adr/README.md)
 4. If it supersedes an existing ADR, update the old ADR's status to `Superseded by ADR-NNN`
-

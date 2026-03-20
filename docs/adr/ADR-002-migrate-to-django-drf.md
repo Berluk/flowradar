@@ -101,4 +101,3 @@ DRF, despite its verbosity, has decade-scale production proof.
 Rejected at this stage. Introduces distributed system complexity (service discovery,
 cross-service auth, two deployments) that is unwarranted for the current scale.
 Revisit when the team size or traffic volume makes service isolation necessary.
-

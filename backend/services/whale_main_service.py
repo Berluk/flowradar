@@ -13,12 +13,12 @@ Key patches applied before import:
 from __future__ import annotations
 
 import asyncio
+import glob
 import io
 import json
 import os
-import glob
+from collections.abc import AsyncGenerator
 from contextlib import redirect_stdout
-from typing import AsyncGenerator
 
 import anyio
 
@@ -26,8 +26,10 @@ import anyio
 def _patch_matplotlib() -> None:
     """Force headless matplotlib backend before any pyplot import."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     plt.show = lambda: None  # type: ignore[assignment]
 
 
@@ -38,7 +40,7 @@ _patch_matplotlib()
 # is installed as an editable package via: pip install -e .
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-import whale_pool_feed as _whale  # noqa: E402
+import whale_pool_feed as _whale
 
 _SENTINEL = object()
 
@@ -108,7 +110,7 @@ async def run_analysis_stream(
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Analysis timeout (120s) — check server logs"
             break
         if item is _SENTINEL:
@@ -148,7 +150,7 @@ async def run_lake_update_stream(csv_path: str) -> AsyncGenerator[str, None]:
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Lake update timeout (120s)"
             break
         if item is _SENTINEL:
@@ -178,6 +180,7 @@ def get_latest_chart(ticker: str) -> str | None:
 def get_lake_session_count() -> int:
     """Returns number of unique daily sessions in the main whale lake."""
     import polars as pl
+
     lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake.parquet")
     if not os.path.exists(lake_path):
         return 0
@@ -207,4 +210,3 @@ def build_summary_json(ticker: str, min_dom: float) -> str:
         return json.dumps(summary)
     except Exception:
         return "{}"
-

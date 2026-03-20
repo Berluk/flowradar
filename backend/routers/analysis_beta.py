@@ -15,12 +15,12 @@ SSE event schema (identical to main):
 
 from __future__ import annotations
 
-import json
 import datetime
+import json
 import os
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
@@ -54,7 +54,7 @@ async def _stream_beta_analysis(
         mode="beta",
         min_dom=min_dom,
         status="pending",
-        run_at=datetime.datetime.now(datetime.timezone.utc),
+        run_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(run)
     db.commit()
@@ -62,7 +62,9 @@ async def _stream_beta_analysis(
 
     error_occurred = False
     try:
-        async for line in whale_beta_service.run_analysis_stream(ticker, min_dom=min_dom, lang=lang):
+        async for line in whale_beta_service.run_analysis_stream(
+            ticker, min_dom=min_dom, lang=lang
+        ):
             yield {"event": "log", "data": line}
     except Exception as exc:
         yield {"event": "error", "data": str(exc)}
@@ -80,14 +82,16 @@ async def _stream_beta_analysis(
 
     yield {
         "event": "done",
-        "data": json.dumps({
-            "run_id": run.id,
-            "ticker": ticker.upper(),
-            "chart_url": chart_url,
-            "status": run.status,
-            "audit_json": audit_json,
-            "mode": "beta",
-        }),
+        "data": json.dumps(
+            {
+                "run_id": run.id,
+                "ticker": ticker.upper(),
+                "chart_url": chart_url,
+                "status": run.status,
+                "audit_json": audit_json,
+                "mode": "beta",
+            }
+        ),
     }
 
 
@@ -104,15 +108,15 @@ async def run_beta_analysis(
     Streams stdout line-by-line, then emits a 'done' event with chart URL
     and data quality audit JSON.
     """
-    return EventSourceResponse(
-        _stream_beta_analysis(ticker, min_dom, lang=lang, db=db)
-    )
+    return EventSourceResponse(_stream_beta_analysis(ticker, min_dom, lang=lang, db=db))
 
 
 @router.get("/validate")
 async def run_beta_validator(
     min_sessions: int = Query(10, ge=3, le=100, description="Min sessions per ticker"),
-    min_adv_usd: float = Query(1_000_000.0, ge=0.0, description="Min avg daily DP value USD (filters penny stocks)"),
+    min_adv_usd: float = Query(
+        1_000_000.0, ge=0.0, description="Min avg daily DP value USD (filters penny stocks)"
+    ),
     top_n: int = Query(50, ge=5, le=200, description="Top N tickers to return"),
 ) -> EventSourceResponse:
     """
@@ -122,6 +126,7 @@ async def run_beta_validator(
     Streams stdout progress, then emits 'validator' event with correlation
     results as a JSON array for the Beta UI table.
     """
+
     async def _stream() -> AsyncGenerator[dict, None]:
         async for line in whale_beta_service.run_validator_stream(
             min_sessions=min_sessions,
@@ -158,5 +163,3 @@ async def compare_main_vs_beta(
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-

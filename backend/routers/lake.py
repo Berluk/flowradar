@@ -21,11 +21,10 @@ import re
 import sys
 import tempfile
 
-import anyio
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from sse_starlette.sse import EventSourceResponse
 
-from backend.services import whale_main_service, whale_legacy_service, whale_beta_service
+from backend.services import whale_beta_service, whale_legacy_service, whale_main_service
 from backend.services.lake_ingestion import stream_all_lakes
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -173,7 +172,7 @@ async def lake_status() -> dict:
         dict: Status of main, legacy, and beta lakes.
     """
     return {
-        "main":   {"sessions": whale_main_service.get_lake_session_count()},
+        "main": {"sessions": whale_main_service.get_lake_session_count()},
         "legacy": {"sessions": whale_legacy_service.get_lake_session_count()},
-        "beta":   {"sessions": whale_beta_service.get_lake_session_count()},
+        "beta": {"sessions": whale_beta_service.get_lake_session_count()},
     }

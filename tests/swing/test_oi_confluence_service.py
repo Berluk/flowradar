@@ -13,14 +13,13 @@ Coverage:
                                    absent tickers), CONVERGENT/DIVERGENT output,
                                    all setups preserved, scan_date inference
 """
+
 from __future__ import annotations
 
-import math
 import os
 import sys
 
 import polars as pl
-import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -34,12 +33,11 @@ from oi_confluence_service import (
     _int_or_none,
     _round_or_none,
 )
-from tests.swing.conftest import _make_oi_row
-
 
 # ---------------------------------------------------------------------------
 # Minimal OI setup dict helpers
 # ---------------------------------------------------------------------------
+
 
 def _oi_setup(
     ticker: str = "AAPL",
@@ -60,8 +58,8 @@ def _oi_setup(
 # 1. _compute_confluence_status
 # ===========================================================================
 
-class TestComputeConfluenceStatus:
 
+class TestComputeConfluenceStatus:
     def test_no_data_when_zero_sessions(self):
         assert _compute_confluence_status("BULLISH", "BULLISH", sessions_found=0) == "NO_DATA"
 
@@ -98,16 +96,18 @@ class TestComputeConfluenceStatus:
 # 2. _add_dp_bias
 # ===========================================================================
 
-class TestAddDpBias:
 
+class TestAddDpBias:
     def _label(self, net_cvd: float) -> str:
         # _add_dp_bias now requires all three CVD columns.
         # Set block = net_cvd, intraday = 0 so dp_bias_label matches net_cvd sign.
-        df = pl.DataFrame({
-            "dp_computed_net_cvd": [net_cvd],
-            "dp_block_cvd_sum": [net_cvd],
-            "dp_intraday_cvd_institutional": [0.0],
-        })
+        df = pl.DataFrame(
+            {
+                "dp_computed_net_cvd": [net_cvd],
+                "dp_block_cvd_sum": [net_cvd],
+                "dp_intraday_cvd_institutional": [0.0],
+            }
+        )
         return _add_dp_bias(df)["dp_bias_label"][0]
 
     def test_strongly_positive_cvd_is_bullish(self):
@@ -134,8 +134,8 @@ class TestAddDpBias:
 # 3. _round_or_none / _int_or_none
 # ===========================================================================
 
-class TestRoundOrNone:
 
+class TestRoundOrNone:
     def test_none_input_returns_none(self):
         assert _round_or_none(None, 2) is None
 
@@ -150,7 +150,6 @@ class TestRoundOrNone:
 
 
 class TestIntOrNone:
-
     def test_none_input_returns_none(self):
         assert _int_or_none(None) is None
 
@@ -168,8 +167,8 @@ class TestIntOrNone:
 # 4. _build_no_data_context
 # ===========================================================================
 
-class TestBuildNoDataContext:
 
+class TestBuildNoDataContext:
     def test_status_is_no_data(self):
         ctx = _build_no_data_context("2026-03-16", 10)
         assert ctx["status"] == "NO_DATA"
@@ -182,9 +181,12 @@ class TestBuildNoDataContext:
     def test_all_numeric_fields_are_none(self):
         ctx = _build_no_data_context("2026-03-16", 10)
         for field in [
-            "dp_bias_label", "dp_computed_net_cvd",
-            "dp_block_buy_vol", "dp_block_sell_vol",
-            "dp_total_vol", "dp_whale_trades",
+            "dp_bias_label",
+            "dp_computed_net_cvd",
+            "dp_block_buy_vol",
+            "dp_block_sell_vol",
+            "dp_total_vol",
+            "dp_whale_trades",
         ]:
             assert ctx[field] is None, f"Expected None for {field}"
 
@@ -197,8 +199,8 @@ class TestBuildNoDataContext:
 # 5. _build_dp_context
 # ===========================================================================
 
-class TestBuildDpContext:
 
+class TestBuildDpContext:
     def _make_dp_row(self, **kwargs) -> dict:
         base = {
             "dp_sessions_count": 3,
@@ -221,23 +223,25 @@ class TestBuildDpContext:
         assert ctx["status"] == "FOUND"
 
     def test_convergent_status_embedded(self):
-        ctx = _build_dp_context(self._make_dp_row(dp_bias_label="BULLISH"),
-                                "BULLISH", "2026-03-16", 10)
+        ctx = _build_dp_context(
+            self._make_dp_row(dp_bias_label="BULLISH"), "BULLISH", "2026-03-16", 10
+        )
         assert ctx["confluence_status"] == "CONVERGENT"
 
     def test_divergent_status_embedded(self):
-        ctx = _build_dp_context(self._make_dp_row(dp_bias_label="BEARISH"),
-                                "BULLISH", "2026-03-16", 10)
+        ctx = _build_dp_context(
+            self._make_dp_row(dp_bias_label="BEARISH"), "BULLISH", "2026-03-16", 10
+        )
         assert ctx["confluence_status"] == "DIVERGENT"
 
     def test_net_cvd_rounded(self):
-        ctx = _build_dp_context(self._make_dp_row(dp_computed_net_cvd=1_234_567.891),
-                                "BULLISH", "2026-03-16", 10)
+        ctx = _build_dp_context(
+            self._make_dp_row(dp_computed_net_cvd=1_234_567.891), "BULLISH", "2026-03-16", 10
+        )
         assert ctx["dp_computed_net_cvd"] == round(1_234_567.891, 2)
 
     def test_sessions_count_preserved(self):
-        ctx = _build_dp_context(self._make_dp_row(dp_sessions_count=5),
-                                "BULLISH", "2026-03-16", 10)
+        ctx = _build_dp_context(self._make_dp_row(dp_sessions_count=5), "BULLISH", "2026-03-16", 10)
         assert ctx["sessions_found"] == 5
 
 
@@ -245,20 +249,22 @@ class TestBuildDpContext:
 # 6. enrich_with_dp_context — integration with real Parquet lake
 # ===========================================================================
 
+
 class TestEnrichWithDpContext:
     """Uses the minimal_lake fixture from conftest.py."""
 
     def test_empty_setups_returns_empty_list(self, minimal_lake):
-        result = confluence.enrich_with_dp_context([], lake_path=minimal_lake,
-                                                   scan_date="2026-03-16")
+        result = confluence.enrich_with_dp_context(
+            [], lake_path=minimal_lake, scan_date="2026-03-16"
+        )
         assert result == []
 
     def test_all_setups_preserved_left_join(self, minimal_lake):
         """INPUT count == OUTPUT count regardless of lake hits."""
         setups = [
-            _oi_setup("AAPL"),   # has DP data
-            _oi_setup("MSFT"),   # absent from lake → NO_DATA
-            _oi_setup("TSLA"),   # absent from lake → NO_DATA
+            _oi_setup("AAPL"),  # has DP data
+            _oi_setup("MSFT"),  # absent from lake → NO_DATA
+            _oi_setup("TSLA"),  # absent from lake → NO_DATA
         ]
         result = confluence.enrich_with_dp_context(
             setups, lake_path=minimal_lake, scan_date="2026-03-16"
@@ -277,8 +283,7 @@ class TestEnrichWithDpContext:
 
     def test_found_ticker_gets_found_status(self, minimal_lake):
         result = confluence.enrich_with_dp_context(
-            [_oi_setup("AAPL", bias="BULLISH")],
-            lake_path=minimal_lake, scan_date="2026-03-16"
+            [_oi_setup("AAPL", bias="BULLISH")], lake_path=minimal_lake, scan_date="2026-03-16"
         )
         ctx = result[0]["dark_pool_context"]
         assert ctx["status"] == "FOUND"
@@ -286,8 +291,7 @@ class TestEnrichWithDpContext:
     def test_convergent_when_bullish_oi_and_bullish_dp(self, minimal_lake):
         """AAPL DP is BULLISH (net CVD = +5M) + BULLISH OI → CONVERGENT."""
         result = confluence.enrich_with_dp_context(
-            [_oi_setup("AAPL", bias="BULLISH")],
-            lake_path=minimal_lake, scan_date="2026-03-16"
+            [_oi_setup("AAPL", bias="BULLISH")], lake_path=minimal_lake, scan_date="2026-03-16"
         )
         ctx = result[0]["dark_pool_context"]
         assert ctx["dp_bias_label"] == "BULLISH"
@@ -296,16 +300,14 @@ class TestEnrichWithDpContext:
     def test_divergent_when_bearish_oi_and_bullish_dp(self, minimal_lake):
         """AAPL DP is BULLISH + BEARISH OI → DIVERGENT."""
         result = confluence.enrich_with_dp_context(
-            [_oi_setup("AAPL", bias="BEARISH")],
-            lake_path=minimal_lake, scan_date="2026-03-16"
+            [_oi_setup("AAPL", bias="BEARISH")], lake_path=minimal_lake, scan_date="2026-03-16"
         )
         ctx = result[0]["dark_pool_context"]
         assert ctx["confluence_status"] == "DIVERGENT"
 
     def test_neutral_oi_status_when_bias_neutral(self, minimal_lake):
         result = confluence.enrich_with_dp_context(
-            [_oi_setup("AAPL", bias="NEUTRAL")],
-            lake_path=minimal_lake, scan_date="2026-03-16"
+            [_oi_setup("AAPL", bias="NEUTRAL")], lake_path=minimal_lake, scan_date="2026-03-16"
         )
         ctx = result[0]["dark_pool_context"]
         assert ctx["confluence_status"] == "NEUTRAL_OI"
@@ -314,7 +316,8 @@ class TestEnrichWithDpContext:
         """With lookback=1, only the most recent session is included."""
         result = confluence.enrich_with_dp_context(
             [_oi_setup("AAPL", bias="BULLISH")],
-            lake_path=minimal_lake, scan_date="2026-03-16",
+            lake_path=minimal_lake,
+            scan_date="2026-03-16",
             lookback_sessions=1,
         )
         ctx = result[0]["dark_pool_context"]
@@ -323,9 +326,7 @@ class TestEnrichWithDpContext:
     def test_scan_date_inferred_from_setup(self, minimal_lake):
         """When scan_date is None, it must be inferred from setup['scan_date']."""
         setup = _oi_setup("AAPL", bias="BULLISH", scan_date="2026-03-16")
-        result = confluence.enrich_with_dp_context(
-            [setup], lake_path=minimal_lake, scan_date=None
-        )
+        result = confluence.enrich_with_dp_context([setup], lake_path=minimal_lake, scan_date=None)
         ctx = result[0]["dark_pool_context"]
         assert ctx["status"] == "FOUND"
 
@@ -339,8 +340,7 @@ class TestEnrichWithDpContext:
 
     def test_numeric_dp_fields_are_numbers_not_none_for_found(self, minimal_lake):
         result = confluence.enrich_with_dp_context(
-            [_oi_setup("AAPL", bias="BULLISH")],
-            lake_path=minimal_lake, scan_date="2026-03-16"
+            [_oi_setup("AAPL", bias="BULLISH")], lake_path=minimal_lake, scan_date="2026-03-16"
         )
         ctx = result[0]["dark_pool_context"]
         assert isinstance(ctx["dp_computed_net_cvd"], (int, float))
@@ -351,7 +351,8 @@ class TestEnrichWithDpContext:
         """Sessions with date > scan_date must NOT appear in the window."""
         future_rows = [
             {
-                "ticker": "AAPL", "date": "2026-03-17",  # AFTER scan_date
+                "ticker": "AAPL",
+                "date": "2026-03-17",  # AFTER scan_date
                 "DP_CVD_Intraday_t10k_50k": 0.0,
                 "DP_CVD_Intraday_t50k_150k": 0.0,
                 "DP_CVD_Intraday_t150k_500k": 9_000_000.0,
@@ -359,8 +360,10 @@ class TestEnrichWithDpContext:
                 "DP_CVD_Intraday_t2m_5m": 0.0,
                 "DP_CVD_Intraday_t5m_plus": 0.0,
                 "DP_CVD_Block": 0.0,
-                "DP_Block_Buy_Vol": 0, "DP_Block_Sell_Vol": 0,
-                "DP_Total_Vol_Raw": 0, "DP_Whale_Trade_Count": 0,
+                "DP_Block_Buy_Vol": 0,
+                "DP_Block_Sell_Vol": 0,
+                "DP_Total_Vol_Raw": 0,
+                "DP_Whale_Trade_Count": 0,
             }
         ]
         lake_path = str(tmp_path / "lake.parquet")
@@ -373,4 +376,3 @@ class TestEnrichWithDpContext:
         # Future session must not be counted
         assert ctx["sessions_found"] == 0
         assert ctx["status"] == "NO_DATA"
-

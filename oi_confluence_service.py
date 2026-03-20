@@ -99,8 +99,8 @@ OUTPUT SHAPE per setup (added node):
 
 from __future__ import annotations
 
-import math
 import logging
+import math
 from typing import Any
 
 import polars as pl
@@ -169,21 +169,21 @@ def _load_lake_window(
             May have fewer than ``lookback_sessions`` rows for tickers with
             limited history.
     """
-    columns_needed = (
-        [_TICKER_COL, _DATE_COL]
-        + _INST_INTRADAY_TIERS
-        + [_BLOCK_CVD_COL, _BLOCK_BUY_COL, _BLOCK_SELL_COL,
-           _TOTAL_VOL_COL, _WHALE_TRADES_COL]
-    )
+    columns_needed = [
+        _TICKER_COL,
+        _DATE_COL,
+        *_INST_INTRADAY_TIERS,
+        _BLOCK_CVD_COL,
+        _BLOCK_BUY_COL,
+        _BLOCK_SELL_COL,
+        _TOTAL_VOL_COL,
+        _WHALE_TRADES_COL,
+    ]
 
     raw = pl.read_parquet(lake_path, columns=columns_needed)
 
     windowed = (
-        raw
-        .filter(
-            pl.col(_TICKER_COL).is_in(tickers)
-            & (pl.col(_DATE_COL) <= scan_date)
-        )
+        raw.filter(pl.col(_TICKER_COL).is_in(tickers) & (pl.col(_DATE_COL) <= scan_date))
         .sort([_TICKER_COL, _DATE_COL], descending=[False, True])
         .group_by(_TICKER_COL, maintain_order=True)
         .head(lookback_sessions)
@@ -242,13 +242,12 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
         )
         .with_columns(
             [
-                (
-                    pl.col("dp_intraday_cvd_institutional")
-                    + pl.col("dp_block_cvd_sum")
-                ).alias("dp_computed_net_cvd"),
-                (
-                    pl.col("dp_block_buy_vol") - pl.col("dp_block_sell_vol")
-                ).alias("dp_block_net_vol"),
+                (pl.col("dp_intraday_cvd_institutional") + pl.col("dp_block_cvd_sum")).alias(
+                    "dp_computed_net_cvd"
+                ),
+                (pl.col("dp_block_buy_vol") - pl.col("dp_block_sell_vol")).alias(
+                    "dp_block_net_vol"
+                ),
             ]
         )
     )
@@ -287,8 +286,10 @@ def _add_dp_bias(agg: pl.DataFrame) -> pl.DataFrame:
     def _bias_expr(col_name: str) -> pl.Expr:
         col = pl.col(col_name)
         return (
-            pl.when(col > floor).then(pl.lit("BULLISH"))
-            .when(col < -floor).then(pl.lit("BEARISH"))
+            pl.when(col > floor)
+            .then(pl.lit("BULLISH"))
+            .when(col < -floor)
+            .then(pl.lit("BEARISH"))
             .otherwise(pl.lit("NEUTRAL"))
         )
 
@@ -450,6 +451,7 @@ def _round_or_none(value: Any, ndigits: int) -> float | None:
     try:
         f = float(value)
         import math
+
         return None if math.isnan(f) else round(f, ndigits)
     except (TypeError, ValueError):
         return None
@@ -497,7 +499,7 @@ def _fetch_spot_prices(tickers: list[str]) -> dict[str, float | None]:
     if not tickers:
         return {}
 
-    prices: dict[str, float | None] = {t: None for t in tickers}
+    prices: dict[str, float | None] = dict.fromkeys(tickers)
 
     try:
         df = yf.download(
@@ -616,9 +618,7 @@ def enrich_with_dp_context(
     agg = _add_dp_bias(agg)
 
     # Build lookup dict: ticker → dp_context_row
-    dp_lookup: dict[str, dict[str, Any]] = {
-        row[_TICKER_COL]: row for row in agg.to_dicts()
-    }
+    dp_lookup: dict[str, dict[str, Any]] = {row[_TICKER_COL]: row for row in agg.to_dicts()}
 
     # OpEx context is scan-date-scoped (same for every setup in this batch).
     # Compute once and attach to all setups — avoids repeated date arithmetic.
@@ -636,12 +636,14 @@ def enrich_with_dp_context(
         else:
             context = _build_dp_context(dp_row, oi_bias, resolved_date, lookback_sessions)
 
-        enriched.append({
-            **setup,
-            "current_spot_price": spot_prices.get(ticker),
-            "dark_pool_context": context,
-            "opex_context": opex_ctx,
-        })
+        enriched.append(
+            {
+                **setup,
+                "current_spot_price": spot_prices.get(ticker),
+                "dark_pool_context": context,
+                "opex_context": opex_ctx,
+            }
+        )
 
     return enriched
 
@@ -697,7 +699,7 @@ if __name__ == "__main__":
     import sys
 
     sys.path.insert(0, ".")
-    from oi_swing_scanner import scan_oi_anomalies, top_setups  # noqa: E402
+    from oi_swing_scanner import scan_oi_anomalies, top_setups
 
     _SEP = "─" * 62
     csv_file = sys.argv[1] if len(sys.argv) > 1 else "chain_oi_feed/chain-oi-changes-2026-03-16.csv"
@@ -714,12 +716,9 @@ if __name__ == "__main__":
 
     # Summary of confluence distribution
     from collections import Counter
-    confluence_counts = Counter(
-        s["dark_pool_context"]["confluence_status"] for s in enriched
-    )
-    dp_bias_counts = Counter(
-        s["dark_pool_context"]["dp_bias_label"] for s in enriched
-    )
+
+    confluence_counts = Counter(s["dark_pool_context"]["confluence_status"] for s in enriched)
+    dp_bias_counts = Counter(s["dark_pool_context"]["dp_bias_label"] for s in enriched)
 
     print(f"{'Confluence distribution':}")
     for label, count in sorted(confluence_counts.items(), key=lambda x: -x[1]):
@@ -727,7 +726,7 @@ if __name__ == "__main__":
 
     print(f"\n{'DP bias distribution':}")
     for label, count in sorted(dp_bias_counts.items(), key=lambda x: -x[1]):
-        print(f"  {str(label):<20} {count}")
+        print(f"  {label!s:<20} {count}")
 
     print(f"\n{_SEP}")
     print("  TOP 3 FULLY ENRICHED PAYLOADS")
@@ -735,4 +734,3 @@ if __name__ == "__main__":
 
     for i, setup in enumerate(enriched[:3], start=1):
         print(f"[{i}] {json.dumps(setup, indent=4, default=str)}\n")
-

@@ -9,10 +9,10 @@ SSE event schema:
 
 from __future__ import annotations
 
-import json
 import datetime
+import json
 import os
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -20,7 +20,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from backend.db.database import get_db
 from backend.models.analysis_run import AnalysisRun
-from backend.services import whale_main_service, whale_legacy_service
+from backend.services import whale_legacy_service, whale_main_service
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 
@@ -51,7 +51,7 @@ async def _stream_analysis(
         mode=mode,
         min_dom=min_dom,
         status="pending",
-        run_at=datetime.datetime.now(datetime.timezone.utc),
+        run_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(run)
     db.commit()
@@ -80,13 +80,15 @@ async def _stream_analysis(
 
     yield {
         "event": "done",
-        "data": json.dumps({
-            "run_id": run.id,
-            "ticker": ticker.upper(),
-            "chart_url": chart_url,
-            "status": run.status,
-            "summary_json": summary_json,
-        }),
+        "data": json.dumps(
+            {
+                "run_id": run.id,
+                "ticker": ticker.upper(),
+                "chart_url": chart_url,
+                "status": run.status,
+                "summary_json": summary_json,
+            }
+        ),
     }
 
 
@@ -101,9 +103,7 @@ async def run_main_analysis(
 
     Streams stdout line-by-line, then emits a 'done' event with chart URL.
     """
-    return EventSourceResponse(
-        _stream_analysis(ticker, min_dom, mode="main", db=db)
-    )
+    return EventSourceResponse(_stream_analysis(ticker, min_dom, mode="main", db=db))
 
 
 @router.get("/run/legacy")
@@ -117,7 +117,4 @@ async def run_legacy_analysis(
 
     Streams stdout line-by-line, then emits a 'done' event with chart URL.
     """
-    return EventSourceResponse(
-        _stream_analysis(ticker, min_dom, mode="legacy", db=db)
-    )
-
+    return EventSourceResponse(_stream_analysis(ticker, min_dom, mode="legacy", db=db))

@@ -1,7 +1,9 @@
 """Temporary diagnostic script — lake vs CSV diff."""
-import polars as pl
+
 import re
 from pathlib import Path
+
+import polars as pl
 
 REPO = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO / "dark_pool_feed"
@@ -21,8 +23,8 @@ print(f"CSV files:          {len(csv_dates)}")
 print(f"Main lake dates:    {len(main_dates)}")
 print(f"Legacy lake dates:  {len(legacy_dates)}")
 
-phantom   = sorted(main_dates - set(csv_dates))
-missing   = sorted(set(csv_dates) - main_dates)
+phantom = sorted(main_dates - set(csv_dates))
+missing = sorted(set(csv_dates) - main_dates)
 only_main = sorted(main_dates - legacy_dates)
 only_legacy = sorted(legacy_dates - main_dates)
 
@@ -33,4 +35,3 @@ print(f"Only in LEGACY lake: {only_legacy}")
 print(f"\nCSV dates    (last 5): {csv_dates[-5:]}")
 print(f"Main dates   (last 5): {sorted(main_dates)[-5:]}")
 print(f"Legacy dates (last 5): {sorted(legacy_dates)[-5:]}")
-

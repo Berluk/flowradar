@@ -5,6 +5,7 @@ Only stores run metadata — Parquet lakes remain the source of truth for DP dat
 """
 
 import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -37,7 +38,8 @@ def init_db() -> None:
     The statement is guarded by a try/except so it's safe to run on every startup
     (SQLite raises OperationalError: 'duplicate column name' if the column exists).
     """
-    from backend.models.analysis_run import AnalysisRun  # noqa: F401 — needed for metadata
+    from backend.models.analysis_run import AnalysisRun
+
     Base.metadata.create_all(bind=engine)
 
     # ── Schema migrations (idempotent) ──────────────────────────────────────
@@ -52,4 +54,3 @@ def init_db() -> None:
             except Exception:
                 # Column already exists — safe to ignore
                 pass
-

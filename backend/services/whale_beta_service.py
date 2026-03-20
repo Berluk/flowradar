@@ -12,12 +12,12 @@ Mirrors whale_main_service.py but wired to the BETA engine:
 from __future__ import annotations
 
 import asyncio
+import glob
 import io
 import json
 import os
-import glob
+from collections.abc import AsyncGenerator
 from contextlib import redirect_stdout
-from typing import AsyncGenerator
 
 import anyio
 
@@ -25,8 +25,10 @@ import anyio
 def _patch_matplotlib() -> None:
     """Force headless matplotlib backend before any pyplot import."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     plt.show = lambda: None  # type: ignore[assignment]
 
 
@@ -34,7 +36,7 @@ _patch_matplotlib()
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-import whale_pool_feed_beta as _whale_beta  # noqa: E402
+import whale_pool_feed_beta as _whale_beta
 
 _SENTINEL = object()
 
@@ -88,7 +90,9 @@ async def run_analysis_stream(
         live = _LiveStringIO(queue, loop)
         try:
             with redirect_stdout(live):
-                _whale_beta.analyze_quantamental_flow_beta(ticker.upper(), min_dom=min_dom, lang=lang)
+                _whale_beta.analyze_quantamental_flow_beta(
+                    ticker.upper(), min_dom=min_dom, lang=lang
+                )
         except Exception as exc:
             loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
         finally:
@@ -101,7 +105,7 @@ async def run_analysis_stream(
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Beta analysis timeout (120s) — check server logs"
             break
         if item is _SENTINEL:
@@ -141,7 +145,7 @@ async def run_lake_update_stream(csv_path: str) -> AsyncGenerator[str, None]:
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Beta lake update timeout (120s)"
             break
         if item is _SENTINEL:
@@ -184,7 +188,7 @@ async def run_validator_stream(
                 if not result_df.empty:
                     loop.call_soon_threadsafe(
                         queue.put_nowait,
-                        f"__VALIDATOR_RESULT__{result_df.to_json(orient='records')}"
+                        f"__VALIDATOR_RESULT__{result_df.to_json(orient='records')}",
                     )
         except Exception as exc:
             loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
@@ -198,7 +202,7 @@ async def run_validator_stream(
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=300.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Validator timeout (300s)"
             break
         if item is _SENTINEL:
@@ -218,7 +222,9 @@ def get_latest_chart(ticker: str) -> str | None:
     Returns:
         str | None: Relative path from repo root, or None if not found.
     """
-    pattern = os.path.join(_REPO_ROOT, "charts_whale_beta", f"{ticker.upper()}_WHALE_CVD_BETA_*.png")
+    pattern = os.path.join(
+        _REPO_ROOT, "charts_whale_beta", f"{ticker.upper()}_WHALE_CVD_BETA_*.png"
+    )
     files = sorted(glob.glob(pattern), reverse=True)
     if files:
         return os.path.relpath(files[0], start=_REPO_ROOT)
@@ -228,6 +234,7 @@ def get_latest_chart(ticker: str) -> str | None:
 def get_lake_session_count() -> int:
     """Returns number of unique daily sessions in the beta whale lake."""
     import polars as pl
+
     lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake_beta.parquet")
     if not os.path.exists(lake_path):
         return 0
@@ -291,15 +298,14 @@ async def compute_compare_metrics(ticker: str) -> dict:
     Returns:
         dict: Comparison metrics including noise floor, CVD difference, and impact.
     """
+
     def _run() -> dict:
         import sys
+
         sys.path.insert(0, _REPO_ROOT)
         import pandas as pd
-        import numpy as np
 
         try:
-            import whale_pool_feed as _main
-
             df_dp = _whale_beta.get_data_from_lake_beta(ticker)
             if df_dp.empty:
                 return {"ticker": ticker, "error": "No data in beta lake"}
@@ -310,7 +316,11 @@ async def compute_compare_metrics(ticker: str) -> dict:
             if pub.empty:
                 return {"ticker": ticker, "error": "Yahoo Finance fetch failed"}
 
-            df = pd.merge(pub, df_dp, on="Date", how="inner").sort_values("Date").reset_index(drop=True)
+            df = (
+                pd.merge(pub, df_dp, on="Date", how="inner")
+                .sort_values("Date")
+                .reset_index(drop=True)
+            )
             if df.empty:
                 return {"ticker": ticker, "error": "No overlapping dates"}
 
@@ -371,8 +381,7 @@ async def compute_compare_metrics(ticker: str) -> dict:
 
             cvd_diff_shares = beta_total - main_total
             cvd_diff_pct = (
-                ((beta_total - main_total) / abs(main_total) * 100)
-                if main_total != 0 else 0.0
+                ((beta_total - main_total) / abs(main_total) * 100) if main_total != 0 else 0.0
             )
 
             # Build per-session floor table (last 10 sessions)
@@ -383,16 +392,18 @@ async def compute_compare_metrics(ticker: str) -> dict:
             for i, (_, row) in enumerate(recent.iterrows()):
                 mf = float(mf_recent.iloc[i]) if i < len(mf_recent) else main_floor
                 bf = float(bf_recent.iloc[i]) if i < len(bf_recent) else beta_floor
-                session_table.append({
-                    "date": str(row["Date"])[:10],
-                    "price": round(float(row["Price"]), 2),
-                    "main_floor": int(mf),
-                    "beta_floor": int(bf),
-                    "floor_ratio": round(bf / max(mf, 1), 1),
-                    "different": bf > mf * 1.05,
-                })
+                session_table.append(
+                    {
+                        "date": str(row["Date"])[:10],
+                        "price": round(float(row["Price"]), 2),
+                        "main_floor": int(mf),
+                        "beta_floor": int(bf),
+                        "floor_ratio": round(bf / max(mf, 1), 1),
+                        "different": bf > mf * 1.05,
+                    }
+                )
 
-            adv_label = f"${last_adv/1e9:.1f}B" if last_adv >= 1e9 else f"${last_adv/1e6:.0f}M"
+            adv_label = f"${last_adv / 1e9:.1f}B" if last_adv >= 1e9 else f"${last_adv / 1e6:.0f}M"
             if affected:
                 reason = (
                     f"ADV {adv_label} — Beta floor ${beta_floor:,.0f} vs Main ${main_floor:,.0f} "

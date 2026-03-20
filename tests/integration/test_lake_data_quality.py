@@ -92,7 +92,7 @@ class TestMainLakeDataQuality:
 
         missing_cols = [c for c in MAIN_REQUIRED_COLUMNS if c not in df.columns]
         assert not missing_cols, (
-            f"❌ Missing columns in whale_pool_lake.parquet:\n"
+            "❌ Missing columns in whale_pool_lake.parquet:\n"
             + "\n".join(f"  • {c}" for c in missing_cols)
             + "\n\nSchema mismatch — run: make build  to rebuild lake"
         )
@@ -139,9 +139,7 @@ class TestMainLakeDataQuality:
         zero_rows = df.filter(pl.col("DP_Total_Vol_Raw") <= 0)
         if len(zero_rows) > 0:
             sample = zero_rows.select(["ticker", "date", "DP_Total_Vol_Raw"]).head(5)
-            pytest.fail(
-                f"❌ {len(zero_rows)} zero/negative volume row(s) in lake:\n{sample}"
-            )
+            pytest.fail(f"❌ {len(zero_rows)} zero/negative volume row(s) in lake:\n{sample}")
 
     def test_main_lake_tier_columns_not_all_zero(self) -> None:
         """
@@ -190,7 +188,7 @@ class TestLegacyLakeDataQuality:
 
         missing_cols = [c for c in LEGACY_REQUIRED_COLUMNS if c not in df.columns]
         assert not missing_cols, (
-            f"❌ Missing columns in whale_pool_lake_legacy.parquet:\n"
+            "❌ Missing columns in whale_pool_lake_legacy.parquet:\n"
             + "\n".join(f"  • {c}" for c in missing_cols)
         )
 
@@ -201,9 +199,7 @@ class TestLegacyLakeDataQuality:
             pytest.skip("Legacy lake not found")
 
         dup_count = len(df) - len(df.unique(subset=["ticker", "date"]))
-        assert dup_count == 0, (
-            f"❌ {dup_count} duplicate (ticker, date) rows in legacy lake."
-        )
+        assert dup_count == 0, f"❌ {dup_count} duplicate (ticker, date) rows in legacy lake."
 
     def test_legacy_lake_weighted_cvd_not_all_null(self) -> None:
         """DP_Weighted_Net_CVD must have at least some non-null values."""
@@ -215,4 +211,3 @@ class TestLegacyLakeDataQuality:
 
         non_null = len(df) - df["DP_Weighted_Net_CVD"].null_count()
         assert non_null > 0, "❌ DP_Weighted_Net_CVD is entirely null in legacy lake"
-

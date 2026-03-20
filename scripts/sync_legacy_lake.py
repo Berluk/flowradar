@@ -46,8 +46,10 @@ def main() -> None:
     args = parser.parse_args()
 
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     plt.show = lambda: None  # type: ignore[assignment]
 
     sys.path.insert(0, str(REPO_ROOT))
@@ -83,4 +85,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

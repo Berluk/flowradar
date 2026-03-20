@@ -27,12 +27,22 @@ load_dotenv(_ENV_PATH)
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.db.database import init_db
-from backend.routers import analysis, lake, history, analysis_beta, lake_beta, market_quotes, ai_analysis, oi_swing
+from backend.routers import (
+    ai_analysis,
+    analysis,
+    analysis_beta,
+    history,
+    lake,
+    lake_beta,
+    market_quotes,
+    oi_swing,
+)
 
 
 @asynccontextmanager
@@ -82,9 +92,7 @@ app.include_router(ai_analysis.router)
 app.include_router(oi_swing.router)
 
 
-
 @app.get("/api/health")
 def health() -> dict:
     """Health check endpoint."""
     return {"status": "ok", "service": "flowradar-whale-pool-api"}
-

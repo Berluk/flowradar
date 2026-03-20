@@ -9,8 +9,6 @@ Endpoints:
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -29,9 +27,9 @@ class RunSchema(BaseModel):
     ticker: str
     mode: str
     min_dom: float
-    chart_path: Optional[str] = None
+    chart_path: str | None = None
     status: str
-    summary_json: Optional[str] = None
+    summary_json: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -53,8 +51,8 @@ def _run_to_schema(run: AnalysisRun) -> RunSchema:
 def list_history(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    mode: Optional[str] = Query(None, description="Filter by mode: 'main' or 'legacy'"),
-    ticker: Optional[str] = Query(None, description="Filter by ticker"),
+    mode: str | None = Query(None, description="Filter by mode: 'main' or 'legacy'"),
+    ticker: str | None = Query(None, description="Filter by ticker"),
     db: Session = Depends(get_db),
 ) -> list[RunSchema]:
     """
@@ -115,4 +113,3 @@ def delete_run(run_id: int, db: Session = Depends(get_db)) -> dict:
     db.delete(run)
     db.commit()
     return {"detail": f"Run {run_id} deleted."}
-

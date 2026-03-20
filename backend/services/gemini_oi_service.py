@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+from typing import Any
 
 from google import genai
 from google.genai import types as genai_types
@@ -402,10 +403,9 @@ def _build_batch_prompt(
         opex_banner_parts.append(f"🔔 **QUAD WITCHING**: {qnote}")
 
     opex_banner = (
-        "\n**⏰ OpEx Calendar Context:**\n"
-        + "\n".join(f"  {p}" for p in opex_banner_parts)
-        + "\n"
-        if opex_banner_parts else ""
+        "\n**⏰ OpEx Calendar Context:**\n" + "\n".join(f"  {p}" for p in opex_banner_parts) + "\n"
+        if opex_banner_parts
+        else ""
     )
 
     prompt = (
@@ -468,8 +468,7 @@ async def stream_swing_interpretation(
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY not set. "
-            "Add it to backend/.env to enable OI swing AI analysis."
+            "GEMINI_API_KEY not set. Add it to backend/.env to enable OI swing AI analysis."
         )
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
@@ -534,8 +533,7 @@ async def stream_batch_summary(
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY not set. "
-            "Add it to backend/.env to enable OI swing AI analysis."
+            "GEMINI_API_KEY not set. Add it to backend/.env to enable OI swing AI analysis."
         )
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
@@ -583,25 +581,25 @@ def _compress_setup(setup: dict[str, Any]) -> dict[str, Any]:
     dp = setup.get("dark_pool_context") or {}
     opex = setup.get("opex_context") or {}
     return {
-        "ticker":               setup.get("underlying_symbol"),
-        "current_spot_price":   setup.get("current_spot_price"),
-        "option_type":          setup.get("option_type"),
-        "strike":               setup.get("strike"),
-        "dte":                  setup.get("dte"),
-        "spike_tier":           setup.get("spike_tier"),
-        "directional_bias":     setup.get("directional_bias"),
-        "ask_ratio":            setup.get("ask_ratio"),
-        "prev_total_premium":   setup.get("prev_total_premium"),
-        "near_earnings":        setup.get("near_earnings"),
-        "is_etf":               setup.get("is_etf"),
-        "confluence_status":  dp.get("confluence_status"),
-        "dp_bias_label":      dp.get("dp_bias_label"),
+        "ticker": setup.get("underlying_symbol"),
+        "current_spot_price": setup.get("current_spot_price"),
+        "option_type": setup.get("option_type"),
+        "strike": setup.get("strike"),
+        "dte": setup.get("dte"),
+        "spike_tier": setup.get("spike_tier"),
+        "directional_bias": setup.get("directional_bias"),
+        "ask_ratio": setup.get("ask_ratio"),
+        "prev_total_premium": setup.get("prev_total_premium"),
+        "near_earnings": setup.get("near_earnings"),
+        "is_etf": setup.get("is_etf"),
+        "confluence_status": dp.get("confluence_status"),
+        "dp_bias_label": dp.get("dp_bias_label"),
         "dp_computed_net_cvd": dp.get("dp_computed_net_cvd"),
-        "dp_whale_trades":    dp.get("dp_whale_trades"),
-        "days_to_monthly_opex":     opex.get("days_to_monthly_opex"),
-        "is_current_week_opex":     opex.get("is_current_week_opex"),
-        "is_quad_witching_near":    opex.get("is_quad_witching_near"),
-        "is_quarterly_opex":        opex.get("is_quarterly_opex"),
+        "dp_whale_trades": dp.get("dp_whale_trades"),
+        "days_to_monthly_opex": opex.get("days_to_monthly_opex"),
+        "is_current_week_opex": opex.get("is_current_week_opex"),
+        "is_quad_witching_near": opex.get("is_quad_witching_near"),
+        "is_quarterly_opex": opex.get("is_quarterly_opex"),
     }
 
 
@@ -628,19 +626,19 @@ def _compress_setup_for_search(setup: dict[str, Any]) -> dict[str, Any]:
         dict[str, Any]: Compressed dict with the key OI-chain fields only.
     """
     return {
-        "option_type":        setup.get("option_type"),
-        "strike":             setup.get("strike"),
-        "dte":                setup.get("dte"),
-        "expiration_date":    setup.get("expiration_date"),
-        "curr_oi":            setup.get("curr_oi"),
-        "oi_diff_plain":      setup.get("oi_diff_plain"),
-        "spike_tier":         setup.get("spike_tier"),
-        "directional_bias":   setup.get("directional_bias"),
-        "ask_ratio":          setup.get("ask_ratio"),
+        "option_type": setup.get("option_type"),
+        "strike": setup.get("strike"),
+        "dte": setup.get("dte"),
+        "expiration_date": setup.get("expiration_date"),
+        "curr_oi": setup.get("curr_oi"),
+        "oi_diff_plain": setup.get("oi_diff_plain"),
+        "spike_tier": setup.get("spike_tier"),
+        "directional_bias": setup.get("directional_bias"),
+        "ask_ratio": setup.get("ask_ratio"),
         "prev_total_premium": setup.get("prev_total_premium"),
-        "near_earnings":      setup.get("near_earnings"),
+        "near_earnings": setup.get("near_earnings"),
         # avg_price in lake output, avg_fill_price in setup_to_json — handle both
-        "avg_fill_price":     setup.get("avg_price") or setup.get("avg_fill_price"),
+        "avg_fill_price": setup.get("avg_price") or setup.get("avg_fill_price"),
     }
 
 
@@ -805,8 +803,7 @@ async def stream_ticker_search_analysis(
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY not set. "
-            "Add it to backend/.env to enable ticker search AI analysis."
+            "GEMINI_API_KEY not set. Add it to backend/.env to enable ticker search AI analysis."
         )
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
@@ -842,4 +839,3 @@ async def stream_ticker_search_analysis(
         raise
     except Exception as exc:
         raise RuntimeError(f"Gemini ticker search API call failed: {exc}") from exc
-

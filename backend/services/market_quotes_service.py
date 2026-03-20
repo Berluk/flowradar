@@ -23,14 +23,14 @@ logger = logging.getLogger(__name__)
 
 # ── Symbols to track ──────────────────────────────────────────────────────────
 SYMBOLS: list[dict[str, str]] = [
-    {"sym": "^GSPC",    "label": "S&P 500"},
-    {"sym": "^NDX",     "label": "NASDAQ"},
-    {"sym": "^DJI",     "label": "DOW"},
-    {"sym": "^VIX",     "label": "VIX"},
-    {"sym": "^RUT",     "label": "RUSSELL"},
-    {"sym": "GC=F",     "label": "GOLD"},
-    {"sym": "CL=F",     "label": "OIL"},
-    {"sym": "BTC-USD",  "label": "BTC"},
+    {"sym": "^GSPC", "label": "S&P 500"},
+    {"sym": "^NDX", "label": "NASDAQ"},
+    {"sym": "^DJI", "label": "DOW"},
+    {"sym": "^VIX", "label": "VIX"},
+    {"sym": "^RUT", "label": "RUSSELL"},
+    {"sym": "GC=F", "label": "GOLD"},
+    {"sym": "CL=F", "label": "OIL"},
+    {"sym": "BTC-USD", "label": "BTC"},
 ]
 
 _SYM_LIST = [s["sym"] for s in SYMBOLS]
@@ -40,7 +40,7 @@ _LABEL_MAP = {s["sym"]: s["label"] for s in SYMBOLS}
 CACHE_TTL: int = 60  # seconds
 
 # ── Internal cache state ──────────────────────────────────────────────────────
-_cache: list["QuoteItem"] = []
+_cache: list[QuoteItem] = []
 _cache_ts: float = 0.0
 _fetch_lock = asyncio.Lock()
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="yf-quotes")
@@ -48,6 +48,7 @@ _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="yf-quotes")
 
 class QuoteItem(TypedDict):
     """Single market quote item returned by the API."""
+
     sym: str
     label: str
     price: float | None
@@ -139,13 +140,15 @@ def _sync_fetch_all() -> list[QuoteItem]:
                 if price is not None and prev_close and prev_close != 0:
                     change_pct = round((price - prev_close) / prev_close * 100, 2)
 
-                results.append(QuoteItem(
-                    sym=sym,
-                    label=label,
-                    price=round(price, decimals) if price is not None else None,
-                    change_pct=change_pct,
-                    prev_close=round(prev_close, decimals) if prev_close is not None else None,
-                ))
+                results.append(
+                    QuoteItem(
+                        sym=sym,
+                        label=label,
+                        price=round(price, decimals) if price is not None else None,
+                        change_pct=change_pct,
+                        prev_close=round(prev_close, decimals) if prev_close is not None else None,
+                    )
+                )
 
             except Exception as exc:
                 logger.warning("Could not parse quote for %s: %s — trying fast_info", sym, exc)
@@ -153,17 +156,22 @@ def _sync_fetch_all() -> list[QuoteItem]:
                 change_pct = None
                 if price is not None and prev_close and prev_close != 0:
                     change_pct = round((price - prev_close) / prev_close * 100, 2)
-                results.append(QuoteItem(
-                    sym=sym, label=label,
-                    price=round(price, decimals) if price is not None else None,
-                    change_pct=change_pct,
-                    prev_close=round(prev_close, decimals) if prev_close is not None else None,
-                ))
+                results.append(
+                    QuoteItem(
+                        sym=sym,
+                        label=label,
+                        price=round(price, decimals) if price is not None else None,
+                        change_pct=change_pct,
+                        prev_close=round(prev_close, decimals) if prev_close is not None else None,
+                    )
+                )
 
     except Exception as exc:
         logger.error("yfinance batch download failed: %s", exc)
-        results = [QuoteItem(sym=s["sym"], label=s["label"], price=None, change_pct=None, prev_close=None)
-                   for s in SYMBOLS]
+        results = [
+            QuoteItem(sym=s["sym"], label=s["label"], price=None, change_pct=None, prev_close=None)
+            for s in SYMBOLS
+        ]
 
     return results
 
@@ -203,4 +211,3 @@ async def get_quotes() -> list[QuoteItem]:
             logger.warning("All yfinance fetches failed — serving stale cache")
 
     return _cache
-

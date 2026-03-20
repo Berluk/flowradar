@@ -41,11 +41,7 @@ def _csv_dates() -> set[str]:
     """Returns the set of dates present in dark_pool_feed/ CSV filenames."""
     if not DATA_DIR.exists():
         return set()
-    return {
-        m.group(1)
-        for f in DATA_DIR.iterdir()
-        if (m := _DATE_PATTERN.match(f.name))
-    }
+    return {m.group(1) for f in DATA_DIR.iterdir() if (m := _DATE_PATTERN.match(f.name))}
 
 
 def _lake_dates(lake_path: Path) -> set[str]:
@@ -151,4 +147,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

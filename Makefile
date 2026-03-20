@@ -5,7 +5,7 @@ WHALE_LEGACY  = whale_pool_feed_legacy.py
 WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev lint format format-check
 
 help:
 	@echo "🛠️  FlowRadar Dark Pool Toolset"
@@ -29,6 +29,9 @@ help:
 	@echo ""
 	@echo "── TOOLS ─────────────────────────────────────────────────────────────"
 	@echo "  make clean                        -> Remove old charts (keeps last 2 per ticker)"
+	@echo "  make lint                         -> ruff check (linter, no auto-fix)"
+	@echo "  make format                       -> ruff format + ruff check --fix (auto-fix)"
+	@echo "  make format-check                 -> CI dry-run: check formatting without writing"
 	@echo "  make test                         -> All unit tests (main + legacy)"
 	@echo "  make test-main                    -> Tests for main script (whale_pool_feed.py)"
 	@echo "  make test-legacy                  -> Legacy tests (whale_pool_feed_legacy.py)"
@@ -106,6 +109,17 @@ verify-lake:
 clean:
 	$(PYTHON) $(CLEANUP_SCRIPT)
 
+lint:
+	uv run ruff check .
+
+format:
+	uv run ruff format .
+	uv run ruff check --fix .
+
+format-check:
+	uv run ruff format --check .
+	uv run ruff check .
+
 # ── FULLSTACK (Backend + Frontend) ────────────────────────────────────────────
 
 start:
@@ -144,4 +158,3 @@ dev:
 	@echo "▶ Logs:"
 	@echo "   make logs-backend"
 	@echo "   make logs-frontend"
-

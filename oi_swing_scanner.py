@@ -81,13 +81,13 @@ NEW_POSITION_MIN_DIFF: int = 2_000
 NEW_POSITION_MIN_CURR_OI: int = 5_000
 
 # Tier 2 — Existing positions (last_oi >= ceiling)
-EXISTING_MIN_OI_CHANGE: float = 1.5    # multiplier: 1.5 == 150% spike
+EXISTING_MIN_OI_CHANGE: float = 1.5  # multiplier: 1.5 == 150% spike
 EXISTING_MIN_DIFF: int = 1_000
 EXISTING_MIN_CURR_OI: int = 5_000
 
 # Spike tier display thresholds
-_SPIKE_TIER_MEDIUM_CEIL: float = 5.0   # 200%–500%
-_SPIKE_TIER_HIGH_CEIL: float = 10.0    # 500%–1000%
+_SPIKE_TIER_MEDIUM_CEIL: float = 5.0  # 200%–500%
+_SPIKE_TIER_HIGH_CEIL: float = 10.0  # 500%–1000%
 
 # ---------------------------------------------------------------------------
 # CSV type schema (all 31 source columns)
@@ -97,37 +97,37 @@ _SPIKE_TIER_HIGH_CEIL: float = 10.0    # 500%–1000%
 # ---------------------------------------------------------------------------
 
 _CSV_SCHEMA_OVERRIDES: dict[str, Any] = {
-    "oi_diff_plain":               pl.Int64,
-    "option_symbol":               pl.Utf8,
-    "underlying_symbol":           pl.Utf8,
-    "strike":                      pl.Float64,
-    "last_oi":                     pl.Float64,
-    "curr_oi":                     pl.Float64,
-    "volume":                      pl.Float64,
-    "last_date":                   pl.Utf8,
-    "curr_date":                   pl.Utf8,
-    "oi_change":                   pl.Float64,
-    "rnk":                         pl.Int64,
-    "last_fill":                   pl.Float64,
-    "last_ask":                    pl.Float64,
-    "last_bid":                    pl.Float64,
-    "percentage_of_total":         pl.Float64,
-    "prev_total_premium":          pl.Float64,
-    "prev_neutral_volume":         pl.Float64,
-    "prev_mid_volume":             pl.Float64,
-    "prev_bid_volume":             pl.Float64,
-    "prev_ask_volume":             pl.Float64,
+    "oi_diff_plain": pl.Int64,
+    "option_symbol": pl.Utf8,
+    "underlying_symbol": pl.Utf8,
+    "strike": pl.Float64,
+    "last_oi": pl.Float64,
+    "curr_oi": pl.Float64,
+    "volume": pl.Float64,
+    "last_date": pl.Utf8,
+    "curr_date": pl.Utf8,
+    "oi_change": pl.Float64,
+    "rnk": pl.Int64,
+    "last_fill": pl.Float64,
+    "last_ask": pl.Float64,
+    "last_bid": pl.Float64,
+    "percentage_of_total": pl.Float64,
+    "prev_total_premium": pl.Float64,
+    "prev_neutral_volume": pl.Float64,
+    "prev_mid_volume": pl.Float64,
+    "prev_bid_volume": pl.Float64,
+    "prev_ask_volume": pl.Float64,
     "prev_stock_multi_leg_volume": pl.Float64,
-    "prev_multi_leg_volume":       pl.Float64,
-    "trades":                      pl.Int64,
-    "avg_price":                   pl.Float64,
-    "curr_vol":                    pl.Float64,
-    "prev_vol":                    pl.Float64,
-    "next_earnings_date":          pl.Utf8,
-    "er_time":                     pl.Utf8,
-    "sector":                      pl.Utf8,
-    "stock_price":                 pl.Float64,
-    "dte":                         pl.Int32,
+    "prev_multi_leg_volume": pl.Float64,
+    "trades": pl.Int64,
+    "avg_price": pl.Float64,
+    "curr_vol": pl.Float64,
+    "prev_vol": pl.Float64,
+    "next_earnings_date": pl.Utf8,
+    "er_time": pl.Utf8,
+    "sector": pl.Utf8,
+    "stock_price": pl.Float64,
+    "dte": pl.Int32,
 }
 
 # Final output columns — ordered for readability in JSON payloads
@@ -241,9 +241,8 @@ def _apply_base_filters(df: pl.DataFrame) -> pl.DataFrame:
     Returns:
         pl.DataFrame: Filtered DataFrame, typically 5–10% of input row count.
     """
-    multi_leg_ratio = (
-        pl.col("prev_multi_leg_volume").fill_null(0.0)
-        / (pl.col("prev_vol").fill_null(0.0) + 1.0)
+    multi_leg_ratio = pl.col("prev_multi_leg_volume").fill_null(0.0) / (
+        pl.col("prev_vol").fill_null(0.0) + 1.0
     )
     return df.filter(
         (pl.col("dte") >= MIN_DTE)
@@ -274,12 +273,8 @@ def _add_option_type_and_expiry(df: pl.DataFrame) -> pl.DataFrame:
         pl.DataFrame: DataFrame with added option_type (Utf8) and
             expiration_date (Utf8, YYYY-MM-DD format) columns.
     """
-    option_type_raw = pl.col("option_symbol").str.extract(
-        r"\d{6}([CP])\d{8}$", group_index=1
-    )
-    expiry_raw = pl.col("option_symbol").str.extract(
-        r"(\d{6})[CP]\d{8}$", group_index=1
-    )
+    option_type_raw = pl.col("option_symbol").str.extract(r"\d{6}([CP])\d{8}$", group_index=1)
+    expiry_raw = pl.col("option_symbol").str.extract(r"(\d{6})[CP]\d{8}$", group_index=1)
 
     return df.with_columns(
         [
@@ -402,9 +397,7 @@ def _add_flags(df: pl.DataFrame) -> pl.DataFrame:
     """
     # is_etf: sector null or empty string
     df = df.with_columns(
-        (pl.col("sector").is_null() | (pl.col("sector").str.strip_chars() == "")).alias(
-            "is_etf"
-        )
+        (pl.col("sector").is_null() | (pl.col("sector").str.strip_chars() == "")).alias("is_etf")
     )
 
     # near_earnings: parse both dates and compare
@@ -643,40 +636,40 @@ def setup_to_json(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "scan_date": row.get("scan_date"),
         "identification": {
-            "ticker":          row.get("underlying_symbol"),
-            "option_symbol":   row.get("option_symbol"),
-            "option_type":     row.get("option_type"),
-            "strike":          row.get("strike"),
+            "ticker": row.get("underlying_symbol"),
+            "option_symbol": row.get("option_symbol"),
+            "option_type": row.get("option_type"),
+            "strike": row.get("strike"),
             "expiration_date": row.get("expiration_date"),
-            "dte":             row.get("dte"),
-            "sector":          sector if sector else "ETF/Index",
-            "stock_price":     row.get("stock_price"),
+            "dte": row.get("dte"),
+            "sector": sector if sector else "ETF/Index",
+            "stock_price": row.get("stock_price"),
         },
         "oi_spike": {
-            "curr_oi":       row.get("curr_oi"),
-            "last_oi":       row.get("last_oi"),
+            "curr_oi": row.get("curr_oi"),
+            "last_oi": row.get("last_oi"),
             "oi_diff_plain": row.get("oi_diff_plain"),
             # oi_change_x is the raw multiplier from the source file:
             # 2.0 = OI doubled (+100%), 5.0 = OI increased 5x (+400%)
-            "oi_change_x":   row.get("oi_change"),
-            "spike_tier":    row.get("spike_tier"),
+            "oi_change_x": row.get("oi_change"),
+            "spike_tier": row.get("spike_tier"),
         },
         "directional_signal": {
-            "bias":           row.get("directional_bias"),
+            "bias": row.get("directional_bias"),
             # ask_ratio: fraction of prev session volume that hit the ask
             # > 0.7 = strongly aggressive buying; < 0.3 = selling pressure
-            "ask_ratio":      row.get("ask_ratio"),
+            "ask_ratio": row.get("ask_ratio"),
             "avg_fill_price": row.get("avg_price"),
-            "last_ask":       row.get("last_ask"),
-            "last_bid":       row.get("last_bid"),
-            "trades":         row.get("trades"),
+            "last_ask": row.get("last_ask"),
+            "last_bid": row.get("last_bid"),
+            "trades": row.get("trades"),
         },
         "premium_data": {
             "prev_session_total_premium_usd": row.get("prev_total_premium"),
         },
         "risk_flags": {
-            "near_earnings":   row.get("near_earnings"),
-            "earnings_date":   row.get("next_earnings_date") or None,
+            "near_earnings": row.get("near_earnings"),
+            "earnings_date": row.get("next_earnings_date") or None,
             "earnings_timing": row.get("er_time") or None,
             "is_etf_or_index": row.get("is_etf"),
         },
@@ -724,10 +717,7 @@ def scan_ticker_all(
         # Return empty DataFrame with the correct output schema
         return _select_output_columns(enriched.head(0))
 
-    return (
-        _select_output_columns(ticker_df)
-        .sort(["strike", "option_type"])
-    )
+    return _select_output_columns(ticker_df).sort(["strike", "option_type"])
 
 
 def scan_summary(df: pl.DataFrame) -> dict[str, Any]:
@@ -788,16 +778,16 @@ def scan_summary(df: pl.DataFrame) -> dict[str, Any]:
     ).height
 
     return {
-        "total_setups":          df.height,
-        "scan_date":             scan_date,
-        "by_spike_tier":         _count_group("spike_tier"),
-        "by_option_type":        _count_group("option_type"),
-        "by_directional_bias":   _count_group("directional_bias"),
-        "top_sectors":           top_sectors,
-        "near_earnings_count":   int(df["near_earnings"].sum()),
-        "etf_count":             int(df["is_etf"].sum()),
-        "bullish_calls":         bullish_calls,
-        "bearish_puts":          bearish_puts,
+        "total_setups": df.height,
+        "scan_date": scan_date,
+        "by_spike_tier": _count_group("spike_tier"),
+        "by_option_type": _count_group("option_type"),
+        "by_directional_bias": _count_group("directional_bias"),
+        "top_sectors": top_sectors,
+        "near_earnings_count": int(df["near_earnings"].sum()),
+        "etf_count": int(df["is_etf"].sum()),
+        "bullish_calls": bullish_calls,
+        "bearish_puts": bearish_puts,
     }
 
 
@@ -828,15 +818,14 @@ if __name__ == "__main__":
     print(f"\n   Spike tiers  : {summary['by_spike_tier']}")
     print(f"   Option types : {summary['by_option_type']}")
     print(f"   Bias split   : {summary['by_directional_bias']}")
-    print(f"\n   Top sectors  :")
+    print("\n   Top sectors  :")
     for s in summary["top_sectors"]:
         print(f"     {s['sector']:<30} {s['count']:>4} setups")
 
     print(f"\n{_SEP}")
-    print(f"  TOP 5 SETUPS (by oi_diff_plain):")
+    print("  TOP 5 SETUPS (by oi_diff_plain):")
     print(f"{_SEP}\n")
 
     for i, setup in enumerate(top_setups(result, n=5), start=1):
         payload = setup_to_json(setup)
         print(f"[{i}] {json.dumps(payload, indent=4, default=str)}\n")
-

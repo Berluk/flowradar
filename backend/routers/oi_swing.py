@@ -33,7 +33,8 @@ import os
 import re
 import sys
 import tempfile
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import anyio
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
@@ -69,7 +70,7 @@ class ScanFromDiskRequest(BaseModel):
     filename: str = Field(
         ...,
         description="Filename to scan, e.g. 'chain-oi-changes-2026-03-16.csv'. "
-                    "Must already exist in chain_oi_feed/.",
+        "Must already exist in chain_oi_feed/.",
     )
     top_n: int = Field(default=50, ge=1, le=200)
     lookback_sessions: int = Field(default=10, ge=5, le=20)
@@ -97,8 +98,7 @@ class SwingAnalyzeTickerRequest(BaseModel):
     setup: dict[str, Any] = Field(
         ...,
         description=(
-            "A single fully-enriched setup dict from /scan "
-            "(must contain dark_pool_context node)."
+            "A single fully-enriched setup dict from /scan (must contain dark_pool_context node)."
         ),
     )
     locale: str = Field(
@@ -175,6 +175,7 @@ def _resolve_oi_date(filename: str, content: bytes) -> str | None:
     # Fallback: sniff curr_date column from first row
     import csv
     import io
+
     try:
         snippet = content[:8192].decode("utf-8", errors="replace")
         reader = csv.DictReader(io.StringIO(snippet))
@@ -218,10 +219,17 @@ def _persist_oi_csv(filename: str, content: bytes) -> str | None:
 
 # Minimum set of columns that MUST be present in a valid OI chain CSV.
 # Dark pool feed CSVs have completely different columns (ticker, executed_at, etc.)
-_REQUIRED_OI_COLUMNS: frozenset[str] = frozenset({
-    "option_symbol", "underlying_symbol", "dte", "strike",
-    "curr_oi", "last_oi", "oi_diff_plain",
-})
+_REQUIRED_OI_COLUMNS: frozenset[str] = frozenset(
+    {
+        "option_symbol",
+        "underlying_symbol",
+        "dte",
+        "strike",
+        "curr_oi",
+        "last_oi",
+        "oi_diff_plain",
+    }
+)
 
 # Columns that identify a dark pool feed CSV — used for a targeted error message.
 _DP_FEED_SIGNATURE: frozenset[str] = frozenset({"executed_at", "nbbo_ask", "trade_code"})
@@ -301,8 +309,8 @@ def _run_scan_pipeline(
     Returns:
         dict[str, Any]: Response dict with ``scan_summary`` and ``setups`` keys.
     """
-    import oi_swing_scanner as scanner
     import oi_confluence_service as confluence
+    import oi_swing_scanner as scanner
 
     # Validate schema first — fast header-only read, no Polars involved.
     # Raises ValueError with a clear message if the file is wrong type.
@@ -353,8 +361,8 @@ def _run_ticker_search_pipeline(
             ticker, scan_date, found, setups_count,
             current_spot_price, dp_context, opex_context, setups.
     """
-    import oi_swing_scanner as scanner
     import oi_confluence_service as confluence
+    import oi_swing_scanner as scanner
 
     _validate_oi_chain_csv(csv_path)
 
@@ -478,9 +486,7 @@ async def _stream_ticker(
     ticker = setup.get("underlying_symbol") or setup.get("ticker", "UNKNOWN")
 
     try:
-        async for chunk in gemini_oi_service.stream_swing_interpretation(
-            setup, locale=locale
-        ):
+        async for chunk in gemini_oi_service.stream_swing_interpretation(setup, locale=locale):
             yield {"event": "chunk", "data": json.dumps(chunk)}
 
         yield {
@@ -644,9 +650,7 @@ async def scan_oi_from_disk(body: ScanFromDiskRequest) -> dict[str, Any]:
 
     try:
         result = await anyio.to_thread.run_sync(
-            lambda: _run_scan_pipeline(
-                csv_path, _LAKE_PATH, body.top_n, body.lookback_sessions
-            )
+            lambda: _run_scan_pipeline(csv_path, _LAKE_PATH, body.top_n, body.lookback_sessions)
         )
         return result
     except Exception as exc:
@@ -825,8 +829,7 @@ async def search_ticker(body: TickerSearchRequest) -> dict[str, Any]:
         raise HTTPException(
             status_code=400,
             detail=(
-                "ticker must be 1–10 uppercase letters (e.g. 'NVDA', 'BRK'). "
-                f"Got: '{body.ticker}'"
+                f"ticker must be 1–10 uppercase letters (e.g. 'NVDA', 'BRK'). Got: '{body.ticker}'"
             ),
         )
 
@@ -854,7 +857,11 @@ async def search_ticker(body: TickerSearchRequest) -> dict[str, Any]:
                 detail="No OI chain files found. Upload a CSV first.",
             )
         candidates = sorted(
-            [e for e in os.scandir(_OI_FEED_DIR) if e.name.lower().endswith(".csv") and e.is_file()],
+            [
+                e
+                for e in os.scandir(_OI_FEED_DIR)
+                if e.name.lower().endswith(".csv") and e.is_file()
+            ],
             key=lambda e: e.name,
             reverse=True,
         )
@@ -911,5 +918,3 @@ async def analyze_ticker_search(body: TickerSearchAnalyzeRequest) -> EventSource
         raise HTTPException(status_code=400, detail="ticker cannot be empty.")
 
     return EventSourceResponse(_stream_ticker_search(body))
-
-

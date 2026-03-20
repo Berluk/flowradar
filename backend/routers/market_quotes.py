@@ -10,13 +10,14 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.services.market_quotes_service import get_quotes, QuoteItem
+from backend.services.market_quotes_service import QuoteItem, get_quotes
 
 router = APIRouter(prefix="/api", tags=["market-quotes"])
 
 
 class QuoteResponse(BaseModel):
     """Response schema for a single market quote."""
+
     sym: str
     label: str
     price: float | None
@@ -41,4 +42,3 @@ async def market_quotes() -> list[QuoteResponse]:
         return [QuoteResponse(**q) for q in quotes]
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Market quotes unavailable: {exc}")
-

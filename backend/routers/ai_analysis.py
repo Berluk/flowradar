@@ -9,7 +9,7 @@ Endpoints:
 from __future__ import annotations
 
 import json
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -27,13 +27,16 @@ router = APIRouter(prefix="/api/ai", tags=["ai"])
 # Request / Response schemas
 # ---------------------------------------------------------------------------
 
+
 class AiInterpretRequest(BaseModel):
     """Payload for AI interpretation request."""
 
     ticker: str = Field(..., description="Stock ticker symbol, e.g. NVDA")
     summary_json: str = Field(..., description="Full JSON summary from whale_pool_feed analysis")
     raw_logs: list[str] = Field(default_factory=list, description="Raw terminal output lines")
-    locale: str = Field(default="en", description="Response language: 'en' (English) or 'pl' (Polish)")
+    locale: str = Field(
+        default="en", description="Response language: 'en' (English) or 'pl' (Polish)"
+    )
 
 
 class AiSaveRequest(BaseModel):
@@ -45,6 +48,7 @@ class AiSaveRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # SSE stream generator
 # ---------------------------------------------------------------------------
+
 
 async def _stream_interpretation(
     ticker: str,
@@ -87,6 +91,7 @@ async def _stream_interpretation(
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
 
 @router.post("/interpret")
 async def interpret_analysis(body: AiInterpretRequest) -> EventSourceResponse:
@@ -141,4 +146,3 @@ async def save_interpretation(
     run.ai_interpretation = body.ai_interpretation
     db.commit()
     return {"status": "saved", "run_id": str(run_id)}
-

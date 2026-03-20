@@ -100,16 +100,12 @@ class TestMainLakeCompleteness:
 
     def test_main_lake_exists(self) -> None:
         """whale_pool_lake.parquet must exist after any ingestion."""
-        assert MAIN_LAKE.exists(), (
-            f"❌ Main lake not found: {MAIN_LAKE}\n"
-            "Run: make build"
-        )
+        assert MAIN_LAKE.exists(), f"❌ Main lake not found: {MAIN_LAKE}\nRun: make build"
 
     def test_csv_files_found(self, csv_dates: list[str]) -> None:
         """At least one CSV file must exist in dark_pool_feed/."""
         assert len(csv_dates) > 0, (
-            f"❌ No CSV files found in {DATA_DIR}\n"
-            "Expected pattern: dp-eod-report-YYYY-MM-DD.csv"
+            f"❌ No CSV files found in {DATA_DIR}\nExpected pattern: dp-eod-report-YYYY-MM-DD.csv"
         )
 
     def test_all_csv_dates_in_main_lake(
@@ -160,10 +156,7 @@ class TestLegacyLakeCompleteness:
 
     def test_legacy_lake_exists(self) -> None:
         """whale_pool_lake_legacy.parquet must exist after ingestion."""
-        assert LEGACY_LAKE.exists(), (
-            f"❌ Legacy lake not found: {LEGACY_LAKE}\n"
-            "Run: make buildall"
-        )
+        assert LEGACY_LAKE.exists(), f"❌ Legacy lake not found: {LEGACY_LAKE}\nRun: make buildall"
 
     def test_all_csv_dates_in_legacy_lake(
         self, csv_dates: list[str], legacy_lake_dates: set[str]
@@ -175,4 +168,3 @@ class TestLegacyLakeCompleteness:
             + "\n".join(f"  • {d}" for d in missing)
             + "\n\nFix: make buildall"
         )
-

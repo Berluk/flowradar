@@ -12,9 +12,7 @@ Coverage targets:
 
 import os
 import sys
-import datetime
 
-import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
@@ -22,22 +20,29 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 import whale_pool_feed_legacy as wpl
-from tests.conftest import _base_row, _make_csv
-
+from tests.conftest import _base_row
 
 # ===========================================================================
 # 1. update_data_lake — weights, direction, flag handling
 # ===========================================================================
 
-class TestLegacyUpdateDataLakeWeights:
 
+class TestLegacyUpdateDataLakeWeights:
     def test_retail_noise_gets_weight_01(self, tmp_csv_path, tmp_path):
         """Trade value < $10k → weight = 0.1 → minimal CVD contribution."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="XYZ", price="5.00", size="1000", premium="5000.00",
-                      nbbo_bid="4.90", nbbo_ask="5.10"),  # $5k < $10k threshold
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="XYZ",
+                    price="5.00",
+                    size="1000",
+                    premium="5000.00",
+                    nbbo_bid="4.90",
+                    nbbo_ask="5.10",
+                ),  # $5k < $10k threshold
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "XYZ")
         # weighted_signed_volume = 1000 * direction * 0.1
@@ -48,11 +53,19 @@ class TestLegacyUpdateDataLakeWeights:
     def test_mid_tier_gets_weight_10(self, tmp_csv_path, tmp_path):
         """$100k–$1M trade → weight = 1.0."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            # price above ask → direction = +1, premium=$500k → weight=1.0
-            _base_row(ticker="TEST", price="100.15", size="5000", premium="500750.00",
-                      nbbo_bid="99.90", nbbo_ask="100.10"),
-        ])
+        csv = tmp_csv_path(
+            [
+                # price above ask → direction = +1, premium=$500k → weight=1.0
+                _base_row(
+                    ticker="TEST",
+                    price="100.15",
+                    size="5000",
+                    premium="500750.00",
+                    nbbo_bid="99.90",
+                    nbbo_ask="100.10",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "TEST")
         # CVD = 5000 * 1 * 1.0 = 5000
@@ -61,11 +74,19 @@ class TestLegacyUpdateDataLakeWeights:
     def test_whale_block_gets_weight_50(self, tmp_csv_path, tmp_path):
         """Trade >= $5M → weight = 5.0 → amplified CVD contribution."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            # price above ask, size=10000, premium=$6M → weight=5.0
-            _base_row(ticker="NVDA", price="600.10", size="10000", premium="6001000.00",
-                      nbbo_bid="599.90", nbbo_ask="600.00"),
-        ])
+        csv = tmp_csv_path(
+            [
+                # price above ask, size=10000, premium=$6M → weight=5.0
+                _base_row(
+                    ticker="NVDA",
+                    price="600.10",
+                    size="10000",
+                    premium="6001000.00",
+                    nbbo_bid="599.90",
+                    nbbo_ask="600.00",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "NVDA")
         # CVD = 10000 * 1 * 5.0 = 50000
@@ -77,11 +98,19 @@ class TestLegacyUpdateDataLakeWeights:
         These trades should contribute to passive vol only, NOT to CVD.
         """
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="NOW", price="110.00", size="10000", premium="1100000.00",
-                      nbbo_bid="109.90", nbbo_ask="110.10",
-                      sale_cond_codes="average_price_trade"),
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="NOW",
+                    price="110.00",
+                    size="10000",
+                    premium="1100000.00",
+                    nbbo_bid="109.90",
+                    nbbo_ask="110.10",
+                    sale_cond_codes="average_price_trade",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "NOW")
         # direction forced to 0 → CVD = 0
@@ -90,10 +119,18 @@ class TestLegacyUpdateDataLakeWeights:
     def test_aggressive_buy_positive_cvd(self, tmp_csv_path, tmp_path):
         """price >= nbbo_ask → direction = +1 → positive DP_Weighted_Net_CVD."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="AAPL", price="100.15", size="2000", premium="200300.00",
-                      nbbo_bid="99.90", nbbo_ask="100.10"),
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="AAPL",
+                    price="100.15",
+                    size="2000",
+                    premium="200300.00",
+                    nbbo_bid="99.90",
+                    nbbo_ask="100.10",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
         assert df["DP_Weighted_Net_CVD"][0] > 0
@@ -101,10 +138,18 @@ class TestLegacyUpdateDataLakeWeights:
     def test_aggressive_sell_negative_cvd(self, tmp_csv_path, tmp_path):
         """price <= nbbo_bid → direction = -1 → negative DP_Weighted_Net_CVD."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="AAPL", price="99.80", size="2000", premium="199600.00",
-                      nbbo_bid="99.90", nbbo_ask="100.10"),
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="AAPL",
+                    price="99.80",
+                    size="2000",
+                    premium="199600.00",
+                    nbbo_bid="99.90",
+                    nbbo_ask="100.10",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
         assert df["DP_Weighted_Net_CVD"][0] < 0
@@ -112,11 +157,19 @@ class TestLegacyUpdateDataLakeWeights:
     def test_inside_spread_trade_direction_is_zero(self, tmp_csv_path, tmp_path):
         """price strictly inside NBBO spread → direction=0 → no CVD, only passive vol."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            # price=100.00, bid=99.90, ask=100.10 → inside spread → passive
-            _base_row(ticker="SPY", price="100.00", size="3000", premium="300000.00",
-                      nbbo_bid="99.90", nbbo_ask="100.10"),
-        ])
+        csv = tmp_csv_path(
+            [
+                # price=100.00, bid=99.90, ask=100.10 → inside spread → passive
+                _base_row(
+                    ticker="SPY",
+                    price="100.00",
+                    size="3000",
+                    premium="300000.00",
+                    nbbo_bid="99.90",
+                    nbbo_ask="100.10",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "SPY")
         assert df["DP_Weighted_Net_CVD"][0] == pytest.approx(0.0, abs=1.0)
@@ -126,10 +179,18 @@ class TestLegacyUpdateDataLakeWeights:
     def test_zero_nbbo_results_in_passive_direction(self, tmp_csv_path, tmp_path):
         """NBBO bid=0 or ask=0 → direction forced to 0 (passive)."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="XYZ", price="50.00", size="3000", premium="150000.00",
-                      nbbo_bid="0", nbbo_ask="0"),
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="XYZ",
+                    price="50.00",
+                    size="3000",
+                    premium="150000.00",
+                    nbbo_bid="0",
+                    nbbo_ask="0",
+                ),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "XYZ")
         assert df["DP_Weighted_Net_CVD"][0] == pytest.approx(0.0, abs=1.0)
@@ -144,7 +205,6 @@ class TestLegacyUpdateDataLakeWeights:
 
 
 class TestLegacyUpdateDataLakeSchema:
-
     def test_lake_has_required_columns(self, csv_standard_buy, tmp_path):
         """Legacy lake must have the three core columns."""
         lake = str(tmp_path / "lake.parquet")
@@ -157,10 +217,12 @@ class TestLegacyUpdateDataLakeSchema:
     def test_total_vol_raw_correct(self, tmp_csv_path, tmp_path):
         """DP_Total_Vol_Raw must equal sum of all non-cancelled sizes."""
         lake = str(tmp_path / "lake.parquet")
-        csv = tmp_csv_path([
-            _base_row(ticker="T", price="20.00", size="1000", premium="20000.00"),
-            _base_row(ticker="T", price="20.00", size="2000", premium="40000.00"),
-        ])
+        csv = tmp_csv_path(
+            [
+                _base_row(ticker="T", price="20.00", size="1000", premium="20000.00"),
+                _base_row(ticker="T", price="20.00", size="2000", premium="40000.00"),
+            ]
+        )
         wpl.update_data_lake(csv, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "T")
         assert df["DP_Total_Vol_Raw"][0] == 3000
@@ -176,7 +238,6 @@ class TestLegacyUpdateDataLakeSchema:
 
 
 class TestLegacyDeduplication:
-
     def test_second_ingestion_deduplicates(self, csv_standard_buy, tmp_path):
         """Same file ingested twice → exactly one row per ticker/date."""
         lake = str(tmp_path / "lake.parquet")
@@ -197,8 +258,8 @@ class TestLegacyDeduplication:
 # 2. get_data_from_lake (legacy)
 # ===========================================================================
 
-class TestLegacyGetDataFromLake:
 
+class TestLegacyGetDataFromLake:
     def test_returns_empty_when_lake_missing(self, tmp_path):
         result = wpl.get_data_from_lake("AAPL", str(tmp_path / "nope.parquet"))
         assert isinstance(result, pd.DataFrame)
@@ -227,16 +288,17 @@ class TestLegacyGetDataFromLake:
 # 3. apply_institutional_regimes (legacy — for-loop implementation)
 # ===========================================================================
 
-class TestLegacyRegimes:
 
-    def _prep_df(self, roll_cvd, roll_dom,
-                 price_vs_ema=0.0, dom_threshold=15.0) -> pd.DataFrame:
-        return pd.DataFrame({
-            "Rolling_5D_Weighted_CVD": [roll_cvd],
-            "Rolling_5D_Dominance":    [roll_dom],
-            "Price_vs_EMA200":         [price_vs_ema],
-            "Dynamic_Dom_Threshold":   [dom_threshold],
-        })
+class TestLegacyRegimes:
+    def _prep_df(self, roll_cvd, roll_dom, price_vs_ema=0.0, dom_threshold=15.0) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "Rolling_5D_Weighted_CVD": [roll_cvd],
+                "Rolling_5D_Dominance": [roll_dom],
+                "Price_vs_EMA200": [price_vs_ema],
+                "Dynamic_Dom_Threshold": [dom_threshold],
+            }
+        )
 
     def test_swing_accumulation(self):
         """CVD > 0 + dominance > threshold → SWING ACCUMULATION."""
@@ -253,8 +315,9 @@ class TestLegacyRegimes:
     def test_tactical_entry_when_oversold(self):
         """CVD > 0 + extreme dominance + oversold → TACTICAL ENTRY."""
         df = self._prep_df(
-            roll_cvd=100_000, roll_dom=22.0,  # > threshold(15) + 3 = 18
-            price_vs_ema=-0.20,               # below -0.15 threshold
+            roll_cvd=100_000,
+            roll_dom=22.0,  # > threshold(15) + 3 = 18
+            price_vs_ema=-0.20,  # below -0.15 threshold
             dom_threshold=15.0,
         )
         result = wpl.apply_institutional_regimes(df, min_dom=15.0)
@@ -263,8 +326,9 @@ class TestLegacyRegimes:
     def test_top_proximity_when_overbought(self):
         """CVD < 0 + extreme dominance + overbought → TOP PROXIMITY."""
         df = self._prep_df(
-            roll_cvd=-100_000, roll_dom=22.0,
-            price_vs_ema=0.25,   # above +0.20 threshold
+            roll_cvd=-100_000,
+            roll_dom=22.0,
+            price_vs_ema=0.25,  # above +0.20 threshold
             dom_threshold=15.0,
         )
         result = wpl.apply_institutional_regimes(df, min_dom=15.0)
@@ -284,12 +348,14 @@ class TestLegacyRegimes:
 
     def test_multiple_rows_all_classified(self):
         """All rows must receive a Swing_Regime label — no NaN."""
-        df = pd.DataFrame({
-            "Rolling_5D_Weighted_CVD": [100_000, -100_000, 0, 50_000],
-            "Rolling_5D_Dominance":    [20.0,     20.0,    5.0, 20.0],
-            "Price_vs_EMA200":         [0.0,      0.0,     0.0, 0.0],
-            "Dynamic_Dom_Threshold":   [15.0,     15.0,    15.0, 15.0],
-        })
+        df = pd.DataFrame(
+            {
+                "Rolling_5D_Weighted_CVD": [100_000, -100_000, 0, 50_000],
+                "Rolling_5D_Dominance": [20.0, 20.0, 5.0, 20.0],
+                "Price_vs_EMA200": [0.0, 0.0, 0.0, 0.0],
+                "Dynamic_Dom_Threshold": [15.0, 15.0, 15.0, 15.0],
+            }
+        )
         result = wpl.apply_institutional_regimes(df, min_dom=15.0)
         assert result["Swing_Regime"].notna().all()
         assert len(result["Swing_Regime"]) == 4
@@ -299,8 +365,12 @@ class TestLegacyRegimes:
         Verify that regime streak counting logic works:
         given 3 consecutive identical regimes, streak should be 3.
         """
-        regimes = ["NEUTRAL / NOISE ⚖️", "SWING ACCUMULATION 🟢",
-                   "SWING ACCUMULATION 🟢", "SWING ACCUMULATION 🟢"]
+        regimes = [
+            "NEUTRAL / NOISE ⚖️",
+            "SWING ACCUMULATION 🟢",
+            "SWING ACCUMULATION 🟢",
+            "SWING ACCUMULATION 🟢",
+        ]
         series = regimes[::-1]  # reverse = most-recent first
         current = series[0]
         streak = 0
@@ -316,8 +386,8 @@ class TestLegacyRegimes:
 # 4. Constants & configuration
 # ===========================================================================
 
-class TestLegacyConstants:
 
+class TestLegacyConstants:
     def test_lake_file_is_legacy(self):
         """Legacy script must point to whale_pool_lake_legacy.parquet."""
         assert wpl.LAKE_FILE == "whale_pool_lake_legacy.parquet"
@@ -336,26 +406,30 @@ class TestLegacyConstants:
           < $5M       → 2.0
           >= $5M      → 5.0
         """
+
         def get_weight(tv: float) -> float:
-            if tv < 10_000:    return 0.1
-            if tv < 100_000:   return 0.5
-            if tv < 1_000_000: return 1.0
-            if tv < 5_000_000: return 2.0
+            if tv < 10_000:
+                return 0.1
+            if tv < 100_000:
+                return 0.5
+            if tv < 1_000_000:
+                return 1.0
+            if tv < 5_000_000:
+                return 2.0
             return 5.0
 
-        assert get_weight(5_000)       == 0.1
-        assert get_weight(50_000)      == 0.5
-        assert get_weight(500_000)     == 1.0
-        assert get_weight(2_000_000)   == 2.0
-        assert get_weight(10_000_000)  == 5.0
-        assert get_weight(10_000)      == 0.5   # boundary: exactly $10k → next tier
-        assert get_weight(100_000)     == 1.0   # boundary
-        assert get_weight(1_000_000)   == 2.0   # boundary
-        assert get_weight(5_000_000)   == 5.0   # boundary
+        assert get_weight(5_000) == 0.1
+        assert get_weight(50_000) == 0.5
+        assert get_weight(500_000) == 1.0
+        assert get_weight(2_000_000) == 2.0
+        assert get_weight(10_000_000) == 5.0
+        assert get_weight(10_000) == 0.5  # boundary: exactly $10k → next tier
+        assert get_weight(100_000) == 1.0  # boundary
+        assert get_weight(1_000_000) == 2.0  # boundary
+        assert get_weight(5_000_000) == 5.0  # boundary
 
 
 # ===========================================================================
 # helper import
 # ===========================================================================
-from tests.conftest import _base_row, _make_csv  # noqa: E402, F811
-
+from tests.conftest import _base_row  # noqa: E402, F811

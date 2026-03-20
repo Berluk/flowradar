@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import anyio
 
@@ -29,15 +29,15 @@ _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from backend.services import whale_main_service, whale_legacy_service, whale_beta_service
-from lake_integrity import run_integrity_checks_silent  # noqa: E402
+from backend.services import whale_beta_service, whale_legacy_service, whale_main_service
+from lake_integrity import run_integrity_checks_silent
 
 # Ordered list of (label, service_module) — ingested sequentially so a single
 # temp file can be shared without race conditions.
 _LAKES = [
-    ("MAIN",   whale_main_service),
+    ("MAIN", whale_main_service),
     ("LEGACY", whale_legacy_service),
-    ("BETA",   whale_beta_service),
+    ("BETA", whale_beta_service),
 ]
 
 
@@ -48,9 +48,7 @@ async def _run_integrity_async() -> tuple[bool, list[str]]:
     Returns:
         tuple[bool, list[str]]: (all_passed, list of human-readable result lines)
     """
-    return await anyio.to_thread.run_sync(
-        lambda: run_integrity_checks_silent()
-    )
+    return await anyio.to_thread.run_sync(lambda: run_integrity_checks_silent())
 
 
 async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
@@ -99,16 +97,19 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
         passed, messages = await _run_integrity_async()
         for msg in messages:
             yield {"event": "integrity", "data": msg}
-        status = "✅ Integrity: ALL checks passed — data is clean." if passed else \
-                 "❌ Integrity: SOME checks failed — see messages above."
+        status = (
+            "✅ Integrity: ALL checks passed — data is clean."
+            if passed
+            else "❌ Integrity: SOME checks failed — see messages above."
+        )
         yield {"event": "integrity", "data": status}
     except Exception as exc:
         yield {"event": "integrity", "data": f"⚠️ Integrity checks error: {exc}"}
 
     counts = {
-        "main":   whale_main_service.get_lake_session_count(),
+        "main": whale_main_service.get_lake_session_count(),
         "legacy": whale_legacy_service.get_lake_session_count(),
-        "beta":   whale_beta_service.get_lake_session_count(),
+        "beta": whale_beta_service.get_lake_session_count(),
     }
     yield {
         "event": "done",
@@ -117,4 +118,3 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
             f"Main: {counts['main']} | Legacy: {counts['legacy']} | Beta: {counts['beta']}"
         ),
     }
-

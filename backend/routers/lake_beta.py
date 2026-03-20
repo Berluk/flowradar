@@ -11,11 +11,11 @@ The upload endpoint is functionally identical to /api/lake/upload/main and
 
 from __future__ import annotations
 
-from fastapi import APIRouter, UploadFile, File
+from fastapi import APIRouter, File, UploadFile
 from sse_starlette.sse import EventSourceResponse
 
-from backend.services import whale_beta_service
 from backend.routers.lake import _handle_upload  # universal ingestion + feed persistence
+from backend.services import whale_beta_service
 
 router = APIRouter(prefix="/api/lake/beta", tags=["lake-beta"])
 

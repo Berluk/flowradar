@@ -8,11 +8,11 @@ asyncio.Queue for real-time SSE delivery to the frontend.
 from __future__ import annotations
 
 import asyncio
+import glob
 import io
 import os
-import glob
+from collections.abc import AsyncGenerator
 from contextlib import redirect_stdout
-from typing import AsyncGenerator
 
 import anyio
 
@@ -20,8 +20,10 @@ import anyio
 def _patch_matplotlib() -> None:
     """Force headless matplotlib backend before any pyplot import."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     plt.show = lambda: None  # type: ignore[assignment]
 
 
@@ -29,7 +31,7 @@ _patch_matplotlib()
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-import whale_pool_feed_legacy as _legacy  # noqa: E402
+import whale_pool_feed_legacy as _legacy
 
 _SENTINEL = object()
 
@@ -90,7 +92,7 @@ async def run_analysis_stream(
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Analysis timeout (120s) — check server logs"
             break
         if item is _SENTINEL:
@@ -130,7 +132,7 @@ async def run_lake_update_stream(csv_path: str) -> AsyncGenerator[str, None]:
     while True:
         try:
             item = await asyncio.wait_for(queue.get(), timeout=120.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             yield "⚠️  Lake update timeout (120s)"
             break
         if item is _SENTINEL:
@@ -150,7 +152,9 @@ def get_latest_chart(ticker: str) -> str | None:
     Returns:
         str | None: Relative path from repo root, or None.
     """
-    pattern = os.path.join(_REPO_ROOT, "charts_whale_legacy", f"{ticker.upper()}_WHALE_CVD_legacy_*.png")
+    pattern = os.path.join(
+        _REPO_ROOT, "charts_whale_legacy", f"{ticker.upper()}_WHALE_CVD_legacy_*.png"
+    )
     files = sorted(glob.glob(pattern), reverse=True)
     if files:
         return os.path.relpath(files[0], start=_REPO_ROOT)
@@ -160,6 +164,7 @@ def get_latest_chart(ticker: str) -> str | None:
 def get_lake_session_count() -> int:
     """Returns number of unique daily sessions in the legacy whale lake."""
     import polars as pl
+
     lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake_legacy.parquet")
     if not os.path.exists(lake_path):
         return 0
@@ -167,4 +172,3 @@ def get_lake_session_count() -> int:
         return len(pl.scan_parquet(lake_path).collect())
     except Exception:
         return 0
-

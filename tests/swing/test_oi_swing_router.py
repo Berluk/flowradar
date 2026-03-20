@@ -19,15 +19,14 @@ Coverage:
 All expensive I/O (Polars lake reads, Gemini API) is mocked at the module
 boundary so tests are fast, deterministic, and require no real data files.
 """
+
 from __future__ import annotations
 
-import io
 import json
 import os
 import sys
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
-import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -91,8 +90,8 @@ _CSV_BYTES = (
 # POST /api/v1/swing/scan
 # ===========================================================================
 
-class TestScanEndpoint:
 
+class TestScanEndpoint:
     def test_rejects_non_csv_file(self):
         res = client.post(
             "/api/v1/swing/scan",
@@ -109,8 +108,7 @@ class TestScanEndpoint:
         ):
             res = client.post(
                 "/api/v1/swing/scan",
-                files={"file": ("chain-oi-changes-2026-03-16.csv",
-                                _CSV_BYTES, "text/csv")},
+                files={"file": ("chain-oi-changes-2026-03-16.csv", _CSV_BYTES, "text/csv")},
             )
         assert res.status_code == 200
         data = res.json()
@@ -126,8 +124,7 @@ class TestScanEndpoint:
         ):
             res = client.post(
                 "/api/v1/swing/scan",
-                files={"file": ("chain-oi-changes-2026-03-16.csv",
-                                _CSV_BYTES, "text/csv")},
+                files={"file": ("chain-oi-changes-2026-03-16.csv", _CSV_BYTES, "text/csv")},
             )
         summary = res.json()["scan_summary"]
         assert summary["total_qualified"] == 2
@@ -142,8 +139,7 @@ class TestScanEndpoint:
         ):
             res = client.post(
                 "/api/v1/swing/scan",
-                files={"file": ("chain-oi-changes-2026-03-16.csv",
-                                _CSV_BYTES, "text/csv")},
+                files={"file": ("chain-oi-changes-2026-03-16.csv", _CSV_BYTES, "text/csv")},
             )
         assert res.status_code == 422
         assert "Scan pipeline failed" in res.json()["detail"]
@@ -156,26 +152,24 @@ class TestScanEndpoint:
         ):
             res = client.post(
                 "/api/v1/swing/scan?top_n=25",
-                files={"file": ("chain-oi-changes-2026-03-16.csv",
-                                _CSV_BYTES, "text/csv")},
+                files={"file": ("chain-oi-changes-2026-03-16.csv", _CSV_BYTES, "text/csv")},
             )
         assert res.status_code == 200
 
     def test_top_n_above_max_rejected(self):
         res = client.post(
             "/api/v1/swing/scan?top_n=201",
-            files={"file": ("chain-oi-changes-2026-03-16.csv",
-                            _CSV_BYTES, "text/csv")},
+            files={"file": ("chain-oi-changes-2026-03-16.csv", _CSV_BYTES, "text/csv")},
         )
-        assert res.status_code == 422   # FastAPI validation
+        assert res.status_code == 422  # FastAPI validation
 
 
 # ===========================================================================
 # POST /api/v1/swing/analyze/batch
 # ===========================================================================
 
-class TestAnalyzeBatchEndpoint:
 
+class TestAnalyzeBatchEndpoint:
     def test_empty_setups_returns_400(self):
         res = client.post(
             "/api/v1/swing/analyze/batch",
@@ -270,11 +264,10 @@ class TestAnalyzeBatchEndpoint:
 # POST /api/v1/swing/analyze/ticker
 # ===========================================================================
 
-class TestAnalyzeTickerEndpoint:
 
+class TestAnalyzeTickerEndpoint:
     def test_missing_dark_pool_context_returns_400(self):
-        setup_without_dp = {k: v for k, v in _VALID_SETUP.items()
-                            if k != "dark_pool_context"}
+        setup_without_dp = {k: v for k, v in _VALID_SETUP.items() if k != "dark_pool_context"}
         res = client.post(
             "/api/v1/swing/analyze/ticker",
             json={"setup": setup_without_dp, "locale": "en"},
@@ -377,4 +370,3 @@ class TestAnalyzeTickerEndpoint:
             )
 
         assert received_locale == ["pl"]
-

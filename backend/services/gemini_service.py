@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import AsyncGenerator
 from datetime import date
-from typing import AsyncGenerator
 
 from google import genai
 from google.genai import types as genai_types
@@ -193,9 +193,7 @@ async def stream_ai_interpretation(
     """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY not set. Add it to backend/.env to enable AI analysis."
-        )
+        raise RuntimeError("GEMINI_API_KEY not set. Add it to backend/.env to enable AI analysis.")
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
 
@@ -235,4 +233,3 @@ async def stream_ai_interpretation(
         raise
     except Exception as exc:
         raise RuntimeError(f"Gemini API call failed: {exc}") from exc
-

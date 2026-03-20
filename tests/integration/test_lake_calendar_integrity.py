@@ -47,12 +47,7 @@ def _sorted_unique_dates(lake_path: Path) -> list[datetime.date]:
     if not lake_path.exists():
         return []
     try:
-        df = (
-            pl.scan_parquet(lake_path)
-            .select("date")
-            .unique()
-            .collect()
-        )
+        df = pl.scan_parquet(lake_path).select("date").unique().collect()
         raw = df["date"].cast(pl.Utf8).to_list()
         dates = []
         for d in raw:
@@ -80,11 +75,13 @@ def _find_gaps(dates: list[datetime.date], max_gap: int = MAX_GAP_DAYS) -> list[
     for i in range(1, len(dates)):
         delta = (dates[i] - dates[i - 1]).days
         if delta > max_gap:
-            gaps.append({
-                "from": dates[i - 1].isoformat(),
-                "to": dates[i].isoformat(),
-                "gap_days": delta,
-            })
+            gaps.append(
+                {
+                    "from": dates[i - 1].isoformat(),
+                    "to": dates[i].isoformat(),
+                    "gap_days": delta,
+                }
+            )
     return gaps
 
 
@@ -113,8 +110,7 @@ class TestMainLakeCalendar:
         gaps = _find_gaps(dates)
         if gaps:
             report_lines = [
-                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)"
-                for g in gaps
+                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)" for g in gaps
             ]
             pytest.fail(
                 f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake.parquet "
@@ -160,8 +156,7 @@ class TestLegacyLakeCalendar:
         gaps = _find_gaps(dates)
         if gaps:
             report_lines = [
-                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)"
-                for g in gaps
+                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)" for g in gaps
             ]
             pytest.fail(
                 f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake_legacy.parquet:\n"
@@ -173,8 +168,8 @@ class TestLegacyLakeCalendar:
         Main and legacy lakes should cover the same trading sessions.
         A mismatch means one lake was built with different source files.
         """
-        main_dates = set(d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE))
-        legacy_dates = set(d.isoformat() for d in _sorted_unique_dates(LEGACY_LAKE))
+        main_dates = {d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE)}
+        legacy_dates = {d.isoformat() for d in _sorted_unique_dates(LEGACY_LAKE)}
 
         only_in_main = sorted(main_dates - legacy_dates)
         only_in_legacy = sorted(legacy_dates - main_dates)
@@ -198,4 +193,3 @@ class TestLegacyLakeCalendar:
             + "\n".join(lines)
             + "\n\nFix: make buildall  (rebuilds both lakes from same CSV set)"
         )
-

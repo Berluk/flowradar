@@ -471,6 +471,138 @@ def apply_institutional_regimes(df: pd.DataFrame, min_dom: float = 15.0) -> pd.D
         raise RuntimeError(f"Regime classification failed: {e}") from e
 
 
+# --- 3b. SILENT SUMMARY COMPUTATION ---
+
+def compute_flow_summary(ticker: str, min_dom: float = 15.0) -> dict:
+    """
+    Runs the full metrics pipeline silently and returns structured key metrics.
+
+    Designed to be called server-side after analyze_quantamental_flow() completes,
+    to produce the summary_json blob sent to the AI interpretation endpoint.
+    No stdout output is generated.
+
+    Args:
+        ticker (str): Stock ticker symbol.
+        min_dom (float): Minimum DP dominance % threshold.
+
+    Returns:
+        dict: Key metrics including regime, CVD sums, block flow, dominance.
+              Returns a minimal dict on any failure.
+    """
+    try:
+        import contextlib, io as _io
+        df_dp = get_data_from_lake(ticker)
+        if df_dp.empty:
+            return {"ticker": ticker, "min_dom": min_dom, "error": "no_lake_data"}
+
+        min_date = df_dp["Date"].min()
+        max_date = df_dp["Date"].max()
+
+        # Suppress yfinance stdout/warnings — data already fetched during main run
+        with contextlib.redirect_stdout(_io.StringIO()):
+            df_public = get_public_market_context(ticker, min_date, max_date)
+        if df_public.empty:
+            return {"ticker": ticker, "min_dom": min_dom, "error": "no_market_data"}
+
+        df_public["EMA200"] = df_public["Price"].ewm(span=200, adjust=False).mean()
+        df = pd.merge(df_public, df_dp, on="Date", how="inner").sort_values("Date").reset_index(drop=True)
+        if df.empty:
+            return {"ticker": ticker, "min_dom": min_dom, "error": "no_overlap"}
+
+        df["DP_Dominance_Pct"]  = (df["DP_Total_Vol_Raw"] / df["Public_Total_Vol"]) * 100
+        df["Price_vs_EMA200"]   = (df["Price"] - df["EMA200"]) / df["EMA200"]
+
+        adv_usd = (df["Price"] * df["Public_Total_Vol"]).rolling(window=20, min_periods=5).mean()
+        adv_floor_raw = adv_usd * 0.0005
+        adv_soft_cap  = (adv_usd * 0.05).clip(upper=50_000_000)
+        df["Dynamic_Noise_Floor_USD"] = adv_floor_raw.clip(lower=25_000).where(
+            adv_floor_raw <= adv_soft_cap, adv_soft_cap
+        ).clip(lower=25_000, upper=50_000_000)
+
+        df["DP_CVD_Intraday"] = 0.0
+        for lo, _hi, name in TIER_BOUNDARIES:
+            col_name = f"DP_CVD_Intraday_{name}"
+            if col_name in df.columns:
+                mask = lo >= df["Dynamic_Noise_Floor_USD"]
+                df["DP_CVD_Intraday"] += df[col_name].fillna(0.0).where(mask, 0.0)
+
+        df["DP_Weighted_Net_CVD"] = df["DP_CVD_Intraday"] + df["DP_CVD_Block"].fillna(0.0)
+
+        df["Daily_Range"] = df["Price"].diff().abs()
+        atr_20d = df["Daily_Range"].rolling(window=20, min_periods=5).mean()
+        atr_pct = (atr_20d / df["Price"]).fillna(0.01)
+        df["Dynamic_OB_Threshold"] = (atr_pct * 15).clip(lower=0.08, upper=0.35)
+        df["Dynamic_OS_Threshold"] = -(atr_pct * 15).clip(lower=0.08, upper=0.35)
+
+        df["Rolling_5D_Weighted_CVD"]  = df["DP_Weighted_Net_CVD"].rolling(window=5,  min_periods=1).sum()
+        df["Rolling_20D_Weighted_CVD"] = df["DP_Weighted_Net_CVD"].rolling(window=20, min_periods=5).sum()
+        df["Rolling_5D_Total_Vol_Raw"] = df["DP_Total_Vol_Raw"].rolling(window=5,  min_periods=1).sum()
+        df["Rolling_5D_Public_Vol"]    = df["Public_Total_Vol"].rolling(window=5,  min_periods=1).sum()
+        df["Rolling_5D_Dominance"]     = (df["Rolling_5D_Total_Vol_Raw"] / df["Rolling_5D_Public_Vol"]) * 100
+        df["Rolling_30D_Avg_Dom"]      = df["DP_Dominance_Pct"].rolling(window=30, min_periods=5).mean()
+        df["Dynamic_Dom_Threshold"]    = (df["Rolling_30D_Avg_Dom"] * 0.9).clip(lower=10.0)
+
+        df = apply_institutional_regimes(df, min_dom=min_dom)
+
+        recent_20d = df.tail(20)
+        current_regime = str(df["Swing_Regime"].iloc[-1])
+
+        regime_series = df["Swing_Regime"].values[::-1]
+        _diff_mask = np.not_equal(regime_series, current_regime)
+        regime_streak = int(np.argmax(_diff_mask)) if bool(_diff_mask.any()) else len(regime_series)
+
+        last_price = float(df["Price"].iloc[-1])
+        price_change_20d = float(
+            (recent_20d["Price"].iloc[-1] / recent_20d["Price"].iloc[0] - 1) * 100
+        )
+        cvd_20d       = float(recent_20d["DP_Weighted_Net_CVD"].sum())
+        cvd_intra_20d = float(recent_20d["DP_CVD_Intraday"].sum()) if "DP_CVD_Intraday" in recent_20d.columns else 0.0
+        cvd_block_20d = float(recent_20d["DP_CVD_Block"].sum()) if "DP_CVD_Block" in recent_20d.columns else 0.0
+        block_buy_20d = float(recent_20d["DP_Block_Buy_Vol"].sum()) if "DP_Block_Buy_Vol" in recent_20d.columns else 0.0
+        block_sell_20d= float(recent_20d["DP_Block_Sell_Vol"].sum()) if "DP_Block_Sell_Vol" in recent_20d.columns else 0.0
+        passive_20d   = float(recent_20d["DP_Weighted_Passive_Vol"].sum())
+        whale_20d     = int(recent_20d["DP_Whale_Trade_Count"].sum()) if "DP_Whale_Trade_Count" in recent_20d.columns else 0
+        avg_dom_20d   = float(recent_20d["DP_Dominance_Pct"].mean())
+        dom_5d        = float(df["Rolling_5D_Dominance"].iloc[-1])
+        structural_cvd= float(df["Rolling_20D_Weighted_CVD"].iloc[-1])
+        dp_total_vol  = int(df["DP_Total_Vol_Raw"].iloc[-1])
+        last_date     = str(df["Date"].iloc[-1].date())
+        noise_floor   = float(df["Dynamic_Noise_Floor_USD"].iloc[-1]) if "Dynamic_Noise_Floor_USD" in df.columns else 150_000.0
+
+        block_net_20d = block_buy_20d - block_sell_20d
+        block_bias = (
+            "ACCUMULATION" if block_net_20d > 0
+            else "DISTRIBUTION" if block_net_20d < 0
+            else "NEUTRAL"
+        )
+
+        return {
+            "ticker": ticker.upper(),
+            "min_dom": min_dom,
+            "last_date": last_date,
+            "last_price": last_price,
+            "regime": current_regime,
+            "regime_streak_sessions": regime_streak,
+            "price_change_20d_pct": round(price_change_20d, 2),
+            "cvd_combined_20d": round(cvd_20d, 0),
+            "cvd_intraday_20d": round(cvd_intra_20d, 0),
+            "cvd_block_20d": round(cvd_block_20d, 0),
+            "structural_cvd_20d": round(structural_cvd, 0),
+            "block_buy_vol_20d": round(block_buy_20d, 0),
+            "block_sell_vol_20d": round(block_sell_20d, 0),
+            "block_net_vol_20d": round(block_net_20d, 0),
+            "block_bias": block_bias,
+            "passive_vol_20d": round(passive_20d, 0),
+            "whale_trades_20d": whale_20d,
+            "avg_dp_dominance_20d_pct": round(avg_dom_20d, 1),
+            "dp_dominance_5d_pct": round(dom_5d, 1),
+            "dynamic_noise_floor_usd": round(noise_floor, 0),
+            "dp_total_vol": dp_total_vol,
+        }
+    except Exception as exc:
+        return {"ticker": ticker, "min_dom": min_dom, "error": str(exc)}
+
+
 # --- 4. MAIN ANALYSIS ---
 def analyze_quantamental_flow(ticker: str, min_dom: float = 15.0) -> None:
     """

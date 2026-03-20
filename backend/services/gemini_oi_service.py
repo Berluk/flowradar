@@ -352,6 +352,83 @@ def _build_swing_prompt(
     return prompt
 
 
+def _build_batch_prompt(
+    enriched_setups: list[dict[str, Any]],
+    locale: str = "en",
+) -> str:
+    """
+    Builds the Gemini user-turn prompt for the market-overview batch analysis.
+
+    Compresses each setup to key signal fields only (via ``_compress_setup``),
+    prepends an OpEx calendar banner, and asks the model for a market-wide read
+    with top-3-to-5 highest-conviction setups and red-flag detection.
+
+    Args:
+        enriched_setups (list[dict[str, Any]]): Full list from
+            ``oi_confluence_service.enrich_with_dp_context()``. Must be non-empty.
+        locale (str): Response language — ``"en"`` (default) or ``"pl"`` (Polish).
+
+    Returns:
+        str: Formatted user-turn prompt string ready for the Gemini API.
+    """
+    compressed = [_compress_setup(s) for s in enriched_setups]
+    scan_date = enriched_setups[0].get("scan_date", "unknown")
+    total = len(enriched_setups)
+
+    opex = enriched_setups[0].get("opex_context") or {}
+    days_monthly = opex.get("days_to_monthly_opex")
+    monthly_opex_date = opex.get("next_monthly_opex_date", "unknown")
+    is_quarterly = opex.get("is_quarterly_opex", False)
+    is_opex_week = opex.get("is_opex_week", False)
+
+    opex_banner_parts: list[str] = []
+    if days_monthly is not None:
+        if days_monthly <= 2:
+            opex_banner_parts.append(
+                f"⚠ **OPEX IMMINENT** — monthly expiration on {monthly_opex_date} "
+                f"is only {days_monthly} day(s) away."
+            )
+        elif is_opex_week:
+            opex_banner_parts.append(
+                f"⚠ **OpEx week** — monthly expiration on {monthly_opex_date} "
+                f"({days_monthly}d away)."
+            )
+        else:
+            opex_banner_parts.append(
+                f"Next monthly OpEx: {monthly_opex_date} ({days_monthly}d away)."
+            )
+    if is_quarterly:
+        qnote = opex.get("quarterly_note") or "Quad Witching month."
+        opex_banner_parts.append(f"🔔 **QUAD WITCHING**: {qnote}")
+
+    opex_banner = (
+        "\n**⏰ OpEx Calendar Context:**\n"
+        + "\n".join(f"  {p}" for p in opex_banner_parts)
+        + "\n"
+        if opex_banner_parts else ""
+    )
+
+    prompt = (
+        f"## Market Scan Overview — {scan_date} ({total} qualified setups)\n"
+        f"{opex_banner}\n"
+        "Below is the full list of OI anomaly setups detected today, each enriched "
+        "with Dark Pool context. Review the complete list and:\n"
+        "1. Identify the **3–5 highest-conviction setups** (CONVERGENT, high premium, "
+        "strong dp_computed_net_cvd) and briefly explain why each stands out.\n"
+        "2. Provide a **macro read**: what does the collective options flow across all "
+        "tickers imply about today's institutional sentiment? "
+        "(Risk-on / Risk-off? Sector rotation? Broad hedging?)\n"
+        "3. Flag any **red flags** across the batch (clusters of near_earnings setups, "
+        "unusually high concentration in a single sector, ETF macro hedging patterns, "
+        "and OpEx-driven roll activity if applicable).\n\n"
+        f"```json\n{json.dumps(compressed, indent=2, default=str)}\n```\n"
+    )
+
+    if locale == "pl":
+        prompt += _TRANSLATE_SUFFIX
+    return prompt
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -462,63 +539,7 @@ async def stream_batch_summary(
         )
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
-
-    # Compress each setup to key signal fields only
-    compressed = [_compress_setup(s) for s in enriched_setups]
-    scan_date = enriched_setups[0].get("scan_date", "unknown")
-    total = len(enriched_setups)
-
-    # Build OpEx context banner for the batch prompt (same for all setups)
-    opex = (enriched_setups[0].get("opex_context") or {})
-    days_monthly = opex.get("days_to_monthly_opex")
-    monthly_opex_date = opex.get("next_monthly_opex_date", "unknown")
-    is_quarterly = opex.get("is_quarterly_opex", False)
-    is_opex_week = opex.get("is_opex_week", False)
-    opex_banner_parts: list[str] = []
-    if days_monthly is not None:
-        if days_monthly <= 2:
-            opex_banner_parts.append(
-                f"⚠ **OPEX IMMINENT** — monthly expiration on {monthly_opex_date} "
-                f"is only {days_monthly} day(s) away."
-            )
-        elif is_opex_week:
-            opex_banner_parts.append(
-                f"⚠ **OpEx week** — monthly expiration on {monthly_opex_date} "
-                f"({days_monthly}d away)."
-            )
-        else:
-            opex_banner_parts.append(
-                f"Next monthly OpEx: {monthly_opex_date} ({days_monthly}d away)."
-            )
-    if is_quarterly:
-        qnote = opex.get("quarterly_note") or "Quad Witching month."
-        opex_banner_parts.append(f"🔔 **QUAD WITCHING**: {qnote}")
-
-    opex_banner = (
-        "\n**⏰ OpEx Calendar Context:**\n"
-        + "\n".join(f"  {p}" for p in opex_banner_parts)
-        + "\n"
-        if opex_banner_parts else ""
-    )
-
-    prompt = (
-        f"## Market Scan Overview — {scan_date} ({total} qualified setups)\n"
-        f"{opex_banner}\n"
-        "Below is the full list of OI anomaly setups detected today, each enriched "
-        "with Dark Pool context. Review the complete list and:\n"
-        "1. Identify the **3–5 highest-conviction setups** (CONVERGENT, high premium, "
-        "strong dp_computed_net_cvd) and briefly explain why each stands out.\n"
-        "2. Provide a **macro read**: what does the collective options flow across all "
-        "tickers imply about today's institutional sentiment? "
-        "(Risk-on / Risk-off? Sector rotation? Broad hedging?)\n"
-        "3. Flag any **red flags** across the batch (clusters of near_earnings setups, "
-        "unusually high concentration in a single sector, ETF macro hedging patterns, "
-        "and OpEx-driven roll activity if applicable).\n\n"
-        f"```json\n{json.dumps(compressed, indent=2, default=str)}\n```\n"
-    )
-
-    if locale == "pl":
-        prompt += _TRANSLATE_SUFFIX
+    prompt = _build_batch_prompt(enriched_setups, locale=locale)
 
     try:
         client = genai.Client(api_key=api_key)

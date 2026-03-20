@@ -189,7 +189,11 @@ def get_lake_session_count() -> int:
 
 def build_summary_json(ticker: str, min_dom: float) -> str:
     """
-    Runs a lightweight read from the lake to build a summary JSON for history storage.
+    Runs a lightweight metrics pipeline to build a rich summary JSON for AI interpretation.
+
+    Calls whale_pool_feed.compute_flow_summary() which reruns the full computation
+    silently (no stdout) and returns structured metrics including regime, CVD sums,
+    block flow bias, dominance, and whale trade counts.
 
     Args:
         ticker (str): Stock ticker symbol.
@@ -199,17 +203,7 @@ def build_summary_json(ticker: str, min_dom: float) -> str:
         str: JSON string with key metrics, or '{}' on failure.
     """
     try:
-        import pandas as pd
-        df_dp = _whale.get_data_from_lake(ticker)
-        if df_dp.empty:
-            return "{}"
-        recent = df_dp.tail(1).iloc[0]
-        summary = {
-            "ticker": ticker,
-            "min_dom": min_dom,
-            "last_date": str(recent.get("Date", "")),
-            "dp_total_vol": int(recent.get("DP_Total_Vol_Raw", 0)),
-        }
+        summary = _whale.compute_flow_summary(ticker, min_dom=min_dom)
         return json.dumps(summary)
     except Exception:
         return "{}"

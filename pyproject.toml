@@ -1,39 +1,56 @@
 [build-system]
 requires = ["setuptools>=68"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowradar"
 version = "1.0.0"
 description = "FlowRadar — Institutional Dark Pool Flow Scanner"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "polars",
+    # ── Data layer — framework-agnostic ──────────────────────────────
+    "polars[rtcompat]",
     "pandas",
-    "yfinance",
+    "yfinance>=0.2.38",
     "matplotlib",
     "numpy",
+    "pyarrow",
+    "python-dotenv>=1.0.1",
+    "anyio",
+
+    # ── External services ─────────────────────────────────────────────
+    "google-genai>=1.0.0",
+
+    # ── FastAPI stack (deprecated — remove after Phase 3) ────────────
     "fastapi==0.115.6",
     "uvicorn[standard]==0.32.1",
     "python-multipart==0.0.20",
     "sse-starlette==2.2.1",
     "sqlalchemy==2.0.36",
     "aiofiles==24.1.0",
-    "python-dotenv==1.0.1",
     "pydantic==2.10.3",
-    "anyio",
+
+    # ── Django stack (migration target) ───────────────────────────────
+    "django>=5.0",
+    "djangorestframework>=3.15",
+    "django-allauth[socialaccount]>=65.0",
+    "djangorestframework-simplejwt>=5.3",
+    "dj-stripe>=2.9",
+    "psycopg2-binary>=2.9",
+    "django-cors-headers>=4.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0",
+    "pytest-django>=4.9",
+    "pytest-asyncio>=0.23",
 ]
 
 [tool.setuptools.packages.find]
-# Auto-discover: picks up 'backend' package + root-level modules
 where = ["."]
-include = ["backend*"]
-
-# Root-level scripts are plain modules, not packages — listed explicitly
-[tool.setuptools.py-modules]
-# (declared below via package-data, root scripts stay importable via pip install -e .)
+include = ["backend*", "apps*", "flowradar*", "services*"]
 
 [project.scripts]
 whale-main   = "whale_pool_feed:analyze_quantamental_flow"
 whale-legacy = "whale_pool_feed_legacy:analyze_quantamental_flow"
-

@@ -72,8 +72,10 @@ async def _stream_analysis(
     # Finalize DB record
     run.status = "error" if error_occurred else "done"
     run.chart_path = chart_url
+    summary_json: str | None = None
     if not error_occurred and mode == "main":
-        run.summary_json = whale_main_service.build_summary_json(ticker, min_dom)
+        summary_json = whale_main_service.build_summary_json(ticker, min_dom)
+        run.summary_json = summary_json
     db.commit()
 
     yield {
@@ -83,6 +85,7 @@ async def _stream_analysis(
             "ticker": ticker.upper(),
             "chart_url": chart_url,
             "status": run.status,
+            "summary_json": summary_json,
         }),
     }
 

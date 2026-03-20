@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import date
 from typing import AsyncGenerator
 
 from google import genai
 from google.genai import types as genai_types
+
+from opex_calendar import get_opex_context
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -48,6 +51,19 @@ _TRANSLATE_SUFFIX = (
     "\n\n---\n"
     "IMPORTANT: Provide your full response in **Polish** (język polski). "
     "All analysis, labels, and conclusions must be written in Polish."
+)
+
+# Injected into the prompt only when today falls within an OpEx week.
+_OPEX_WEEK_BLOCK = (
+    "\n\n---\n"
+    "[OPEX WEEK CONTEXT]\n"
+    "The data being analysed was recorded during options expiration week. "
+    "Institutions routinely roll expiring contracts this week, which inflates "
+    "raw volume figures without implying fresh directional intent.\n"
+    "Apply healthy scepticism: using the Block CVD vs Intraday CVD divergence "
+    "and the passive-trade ratio, assess objectively to what extent the observed "
+    "flow profile resembles technical portfolio rebalancing versus concealed "
+    "directional accumulation or distribution."
 )
 
 # Patterns that indicate a signal-rich log line worth sending to the model.
@@ -113,6 +129,7 @@ def _build_prompt(
     summary_json: str,
     signal_lines: list[str],
     locale: str = "en",
+    is_opex_week: bool = False,
 ) -> str:
     """
     Constructs the user-turn prompt for Gemini.
@@ -123,6 +140,9 @@ def _build_prompt(
         signal_lines (list[str]): Pre-filtered signal-rich log lines.
         locale (str): Response language — 'en' (default) or 'pl' (Polish).
                       When 'pl', appends a translation instruction to the prompt.
+        is_opex_week (bool): When True, injects an OpEx week context block
+                      instructing the model to apply scepticism to raw volume
+                      and check for Block CVD vs Intraday CVD divergence.
 
     Returns:
         str: Formatted prompt string.
@@ -135,6 +155,8 @@ def _build_prompt(
         f"```\n{logs_section}\n```\n\n"
         "Analyse the data above and provide a concise interpretation for the investor."
     )
+    if is_opex_week:
+        prompt += _OPEX_WEEK_BLOCK
     if locale == "pl":
         prompt += _TRANSLATE_SUFFIX
     return prompt
@@ -151,6 +173,10 @@ async def stream_ai_interpretation(
 
     Filters raw logs to signal-rich lines before sending, keeping token
     usage minimal. Streams response tokens as they arrive from the model.
+
+    Automatically detects whether today falls within options expiration week
+    and injects an OpEx context block into the prompt when true, instructing
+    the model to apply scepticism to raw volume and examine CVD divergences.
 
     Args:
         ticker (str): Stock ticker symbol being analysed.
@@ -173,11 +199,22 @@ async def stream_ai_interpretation(
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
 
+    # Determine OpEx week status from today's date — no frontend involvement needed.
+    today_iso = date.today().isoformat()
+    opex_ctx = get_opex_context(today_iso)
+    is_opex_week: bool = opex_ctx["is_current_week_opex"]
+
     try:
         client = genai.Client(api_key=api_key)
 
         signal_lines = _filter_signal_lines(raw_logs)
-        prompt = _build_prompt(ticker, summary_json, signal_lines, locale=locale)
+        prompt = _build_prompt(
+            ticker,
+            summary_json,
+            signal_lines,
+            locale=locale,
+            is_opex_week=is_opex_week,
+        )
 
         config = genai_types.GenerateContentConfig(
             system_instruction=_SYSTEM_PROMPT,

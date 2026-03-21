@@ -78,6 +78,8 @@ export interface SearchAiCacheEntry {
   generated_at: string   // ISO timestamp
   ticker: string
   scan_date: string
+  /** OI file date (YYYY-MM-DD) used when this analysis was generated — equals scan_date. */
+  oi_data_date?: string | null
 }
 
 const _CACHE_LS_KEY = 'flowradar_swing_search_ai'
@@ -142,6 +144,30 @@ export const useSwingStore = defineStore('swing', () => {
   // ── Shared locale toggle ────────────────────────────────────────────────────
   const aiLocale = ref<'en' | 'pl'>('en')
 
+  // ── Ticker Search state ─────────────────────────────────────────────────────
+  // Declared here (before clearScan) so TypeScript can resolve forward refs
+  // and correctly infer the setup store's return type.
+  const searchTicker = ref('')
+  const searchFilename = ref<string | null>(null)  // null = use most recent file
+  const searchLoading = ref(false)
+  const searchError = ref<string | null>(null)
+  const searchFound = ref(false)
+  const searchScanDate = ref('')
+  const searchSetups = ref<SwingSetup[]>([])
+  const searchDpContext = ref<DarkPoolContext | null>(null)
+  const searchSpotPrice = ref<number | null>(null)
+  const searchOpexContext = ref<Record<string, unknown> | null>(null)
+  const searchResultTicker = ref('')  // uppercased ticker returned by the server
+
+  // Search AI stream state
+  const searchAiState = ref<StreamState>('idle')
+  const searchAiText = ref('')
+  const searchAiError = ref<string | null>(null)
+  /** ISO timestamp when the currently-displayed AI text was generated; null = live/unsaved. */
+  const searchAiCachedAt = ref<string | null>(null)
+  /** OI file date (YYYY-MM-DD) that was in the cache entry; null = live/not stored. */
+  const searchAiDataDate = ref<string | null>(null)
+
   // ── Actions ─────────────────────────────────────────────────────────────────
 
   function openDrawer(setup: SwingSetup) {
@@ -191,27 +217,9 @@ export const useSwingStore = defineStore('swing', () => {
     searchAiText.value = ''
     searchAiError.value = null
     searchAiCachedAt.value = null
+    searchAiDataDate.value = null
   }
 
-  // ── Ticker Search state (isolated from scan + batch + drawer streams) ────────
-  const searchTicker = ref('')
-  const searchFilename = ref<string | null>(null)  // null = use most recent file
-  const searchLoading = ref(false)
-  const searchError = ref<string | null>(null)
-  const searchFound = ref(false)
-  const searchScanDate = ref('')
-  const searchSetups = ref<SwingSetup[]>([])
-  const searchDpContext = ref<DarkPoolContext | null>(null)
-  const searchSpotPrice = ref<number | null>(null)
-  const searchOpexContext = ref<Record<string, unknown> | null>(null)
-  const searchResultTicker = ref('')  // uppercased ticker returned by the server
-
-  // Search AI stream state
-  const searchAiState = ref<StreamState>('idle')
-  const searchAiText = ref('')
-  const searchAiError = ref<string | null>(null)
-  /** ISO timestamp when the currently-displayed AI text was generated; null = live/unsaved. */
-  const searchAiCachedAt = ref<string | null>(null)
 
   /** Resets all search + search-AI state without touching scan/batch/drawer. */
   function clearSearch() {
@@ -228,6 +236,7 @@ export const useSwingStore = defineStore('swing', () => {
     searchAiText.value = ''
     searchAiError.value = null
     searchAiCachedAt.value = null
+    searchAiDataDate.value = null
   }
 
   // ── Search AI cache actions ─────────────────────────────────────────────────
@@ -253,6 +262,7 @@ export const useSwingStore = defineStore('swing', () => {
       generated_at: new Date().toISOString(),
       ticker,
       scan_date: scanDate,
+      oi_data_date: scanDate,
     }
 
     // Trim oldest entries when over the limit
@@ -289,7 +299,7 @@ export const useSwingStore = defineStore('swing', () => {
     searchTicker, searchFilename, searchLoading, searchError,
     searchFound, searchScanDate, searchSetups, searchDpContext,
     searchSpotPrice, searchOpexContext, searchResultTicker,
-    searchAiState, searchAiText, searchAiError, searchAiCachedAt,
+    searchAiState, searchAiText, searchAiError, searchAiCachedAt, searchAiDataDate,
     // cache
     getFromSearchAiCache, saveToSearchAiCache, deleteFromSearchAiCache,
     // shared

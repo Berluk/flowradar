@@ -241,6 +241,7 @@ onMounted(handleRefresh)
       :summary-json="toastSummaryJson"
       :raw-logs="store.mainLogs"
       :run-id="currentRunId"
+      :lake-data-date="store.lakeStatus?.main?.latest_date ?? null"
     />
 
   </div>

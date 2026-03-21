@@ -161,7 +161,10 @@ class LakeStatusView(APIView):
         """
         return Response(
             {
-                "main": {"sessions": whale_main_service.get_lake_session_count()},
+                "main": {
+                    "sessions": whale_main_service.get_lake_session_count(),
+                    "latest_date": whale_main_service.get_lake_latest_date(),
+                },
                 "legacy": {"sessions": whale_legacy_service.get_lake_session_count()},
                 "beta": {"sessions": whale_beta_service.get_lake_session_count()},
             }

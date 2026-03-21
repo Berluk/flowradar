@@ -29,6 +29,9 @@ const props = defineProps<{
   summaryJson: string | null
   rawLogs: string[]
   runId?: number | null
+  /** Latest date present in the whale lake (YYYY-MM-DD). Stored in cache so user can
+   *  see whether the cached analysis used current or stale data. */
+  lakeDataDate?: string | null
 }>()
 
 const store = useAnalysisStore()
@@ -40,6 +43,8 @@ interface AiCacheEntry {
   generated_at: string   // ISO timestamp
   ticker: string
   run_id: number
+  /** Latest date in whale lake at the time this analysis was generated (YYYY-MM-DD). */
+  lake_data_date?: string | null
 }
 
 const _AI_CACHE_LS_KEY = 'flowradar_whale_ai'
@@ -69,10 +74,16 @@ function _getFromCache(ticker: string): AiCacheEntry | null {
   return _loadCache()[_cacheKey(ticker)] ?? null
 }
 
-function _saveToCache(ticker: string, runId: number, text: string): void {
+function _saveToCache(ticker: string, runId: number, text: string, lakeDataDate: string | null | undefined): void {
   const cache = _loadCache()
   const key = _cacheKey(ticker)
-  cache[key] = { text, generated_at: new Date().toISOString(), ticker, run_id: runId }
+  cache[key] = {
+    text,
+    generated_at: new Date().toISOString(),
+    ticker,
+    run_id: runId,
+    lake_data_date: lakeDataDate ?? null,
+  }
 
   const entries = Object.entries(cache)
   if (entries.length > _AI_CACHE_MAX_ENTRIES) {
@@ -98,6 +109,8 @@ const savingState = ref<'idle' | 'saving' | 'saved'>('idle')
 
 /** ISO timestamp when the displayed text came from localStorage cache; null = live/unsaved */
 const cachedAt = ref<string | null>(null)
+/** Latest lake date (YYYY-MM-DD) that was stored when the cached analysis was generated. */
+const cachedLakeDataDate = ref<string | null>(null)
 
 const aiLocale = ref<'en' | 'pl'>(locale.value === 'pl' ? 'pl' : 'en')
 const streamedText = ref('')
@@ -134,6 +147,7 @@ watch(
       streamedText.value = ''
       state.value = 'idle'
       cachedAt.value = null
+      cachedLakeDataDate.value = null
       savingState.value = 'idle'
       store.clearAiInterpretation()
       return
@@ -146,6 +160,7 @@ watch(
       store.aiInterpretation = cached.text
       state.value = 'done'
       cachedAt.value = cached.generated_at
+      cachedLakeDataDate.value = cached.lake_data_date ?? null
     }
     // No cache found → panel stays idle (already reset when runId went null)
   },
@@ -225,8 +240,9 @@ async function runAnalysis() {
 
     // Auto-save to localStorage cache once streaming is complete
     if (state.value === 'done' && props.ticker && streamedText.value) {
-      _saveToCache(props.ticker, props.runId ?? 0, streamedText.value)
+      _saveToCache(props.ticker, props.runId ?? 0, streamedText.value, props.lakeDataDate)
       cachedAt.value = new Date().toISOString()
+      cachedLakeDataDate.value = props.lakeDataDate ?? null
     }
 
   } catch (err: unknown) {
@@ -241,6 +257,7 @@ function regenerate() {
   state.value = 'idle'
   streamedText.value = ''
   cachedAt.value = null
+  cachedLakeDataDate.value = null
   store.clearAiInterpretation()
   savingState.value = 'idle'
   runAnalysis()
@@ -268,6 +285,7 @@ function reset() {
   state.value = 'idle'
   streamedText.value = ''
   cachedAt.value = null
+  cachedLakeDataDate.value = null
   store.clearAiInterpretation()
   savingState.value = 'idle'
 }
@@ -293,7 +311,7 @@ function reset() {
           class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 cursor-default"
           :title="t('ai.cachedAt', { date: formattedCachedAt })"
         >
-          💾 {{ t('ai.cachedBadge') }} · {{ formattedCachedAt }}
+          💾 {{ t('ai.cachedBadge') }} · {{ formattedCachedAt }}<template v-if="cachedLakeDataDate"> · {{ t('ai.dataFromLabel') }}: {{ cachedLakeDataDate }}</template>
         </span>
         <span
           v-else-if="state === 'done' && !cachedAt"
@@ -426,11 +444,16 @@ function reset() {
       <!-- Date banner — shown for cached results so user sees when it was generated -->
       <div
         v-if="cachedAt && state === 'done'"
-        class="mb-3 pb-2 border-b border-amber-500/15 flex items-center gap-1.5 text-xs text-amber-400/80"
+        class="mb-3 pb-2 border-b border-amber-500/15 flex items-center flex-wrap gap-x-1.5 gap-y-1 text-xs text-amber-400/80"
       >
         <span>📅</span>
         <span>{{ t('ai.generatedLabel') }}:</span>
         <strong class="text-amber-400 font-mono">{{ formattedCachedAt }}</strong>
+        <template v-if="cachedLakeDataDate">
+          <span class="opacity-40 mx-0.5">·</span>
+          <span>📊 {{ t('ai.dataFromLabel') }}:</span>
+          <strong class="text-amber-400 font-mono">{{ cachedLakeDataDate }}</strong>
+        </template>
       </div>
       <div
         class="prose prose-invert prose-sm max-w-none

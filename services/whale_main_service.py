@@ -190,6 +190,29 @@ def get_lake_session_count() -> int:
         return 0
 
 
+def get_lake_latest_date() -> str | None:
+    """
+    Returns the most recent trading date (YYYY-MM-DD) present in the main whale lake.
+
+    Used by the API so the frontend can display whether a cached AI analysis
+    was generated against current or stale lake data.
+
+    Returns:
+        str | None: ISO date string (e.g. '2026-03-20'), or None if lake is missing/empty.
+    """
+    import polars as pl
+
+    lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake.parquet")
+    if not os.path.exists(lake_path):
+        return None
+    try:
+        df = pl.scan_parquet(lake_path).select("date").collect()
+        val = df["date"].max()
+        return str(val)[:10] if val is not None else None
+    except Exception:
+        return None
+
+
 def build_summary_json(ticker: str, min_dom: float) -> str:
     """
     Runs a lightweight metrics pipeline to build a rich summary JSON for AI interpretation.

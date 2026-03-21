@@ -13,7 +13,7 @@ export interface RunRecord {
 }
 
 export interface LakeStatus {
-  main: { sessions: number }
+  main: { sessions: number; latest_date?: string | null }
   legacy: { sessions: number }
 }
 

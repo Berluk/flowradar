@@ -466,9 +466,7 @@ async def stream_swing_interpretation(
     """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY not set. Add it to backend/.env to enable OI swing AI analysis."
-        )
+        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable OI swing AI analysis.")
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
 
@@ -531,9 +529,7 @@ async def stream_batch_summary(
 
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY not set. Add it to backend/.env to enable OI swing AI analysis."
-        )
+        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable OI swing AI analysis.")
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
     prompt = _build_batch_prompt(enriched_setups, locale=locale)
@@ -802,7 +798,7 @@ async def stream_ticker_search_analysis(
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY not set. Add it to backend/.env to enable ticker search AI analysis."
+            "GEMINI_API_KEY not set. Add it to .env to enable ticker search AI analysis."
         )
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)

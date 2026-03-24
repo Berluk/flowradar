@@ -27,6 +27,7 @@ DATA_DIR = REPO_ROOT / "dark_pool_feed"
 
 MAIN_LAKE = REPO_ROOT / "whale_pool_lake.parquet"
 LEGACY_LAKE = REPO_ROOT / "whale_pool_lake_legacy.parquet"
+BETA_LAKE = REPO_ROOT / "whale_pool_lake_beta.parquet"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -89,6 +90,12 @@ def main_lake_dates() -> set[str]:
 def legacy_lake_dates() -> set[str]:
     """All dates present in whale_pool_lake_legacy.parquet."""
     return _lake_dates(LEGACY_LAKE)
+
+
+@pytest.fixture(scope="module")
+def beta_lake_dates() -> set[str]:
+    """All dates present in whale_pool_lake_beta.parquet."""
+    return _lake_dates(BETA_LAKE)
 
 
 # ---------------------------------------------------------------------------
@@ -167,4 +174,79 @@ class TestLegacyLakeCompleteness:
             f"❌ {len(missing)} CSV date(s) missing from whale_pool_lake_legacy.parquet:\n"
             + "\n".join(f"  • {d}" for d in missing)
             + "\n\nFix: make buildall"
+        )
+
+
+@pytest.mark.integration
+class TestBetaLakeCompleteness:
+    """Checks that every CSV date is present in the BETA whale lake."""
+
+    def test_beta_lake_exists(self) -> None:
+        """whale_pool_lake_beta.parquet must exist after ingestion."""
+        assert BETA_LAKE.exists(), f"❌ Beta lake not found: {BETA_LAKE}\nRun: make buildall"
+
+    def test_all_csv_dates_in_beta_lake(
+        self, csv_dates: list[str], beta_lake_dates: set[str]
+    ) -> None:
+        """
+        Every date from a CSV filename must have a corresponding row in the beta lake.
+        stream_all_lakes() always ingests into all three lakes — a missing beta date
+        means ingestion silently failed for the beta engine on that session.
+        """
+        missing = sorted(set(csv_dates) - beta_lake_dates)
+        assert not missing, (
+            f"❌ {len(missing)} CSV date(s) missing from whale_pool_lake_beta.parquet:\n"
+            + "\n".join(f"  • {d}" for d in missing)
+            + "\n\nFix: make buildall  (re-ingests all CSVs into all 3 lakes)"
+        )
+
+    def test_beta_lake_has_no_extra_phantom_dates(
+        self, csv_dates: list[str], beta_lake_dates: set[str]
+    ) -> None:
+        """Beta lake must not contain dates for which no source CSV exists."""
+        phantom = sorted(beta_lake_dates - set(csv_dates))
+        assert not phantom, (
+            f"⚠️  {len(phantom)} phantom date(s) in beta lake (no source CSV):\n"
+            + "\n".join(f"  • {d}" for d in phantom)
+        )
+
+    def test_all_three_lakes_in_sync(
+        self,
+        main_lake_dates: set[str],
+        legacy_lake_dates: set[str],
+        beta_lake_dates: set[str],
+    ) -> None:
+        """
+        Main, legacy, and beta lakes must cover exactly the same trading sessions.
+        A mismatch means stream_all_lakes() partially failed or was bypassed —
+        violating the universal ingestion invariant.
+        """
+        only_main = sorted(main_lake_dates - beta_lake_dates - legacy_lake_dates)
+        only_legacy = sorted(legacy_lake_dates - main_lake_dates - beta_lake_dates)
+        only_beta = sorted(beta_lake_dates - main_lake_dates - legacy_lake_dates)
+
+        lines = []
+        if only_main:
+            lines.append(
+                f"  In MAIN only ({len(only_main)}): "
+                + ", ".join(only_main[:5])
+                + ("..." if len(only_main) > 5 else "")
+            )
+        if only_legacy:
+            lines.append(
+                f"  In LEGACY only ({len(only_legacy)}): "
+                + ", ".join(only_legacy[:5])
+                + ("..." if len(only_legacy) > 5 else "")
+            )
+        if only_beta:
+            lines.append(
+                f"  In BETA only ({len(only_beta)}): "
+                + ", ".join(only_beta[:5])
+                + ("..." if len(only_beta) > 5 else "")
+            )
+
+        assert not lines, (
+            "⚠️  Date mismatch across lakes — universal ingestion invariant violated:\n"
+            + "\n".join(lines)
+            + "\n\nFix: make buildall  (rebuilds all 3 lakes from same CSV set)"
         )

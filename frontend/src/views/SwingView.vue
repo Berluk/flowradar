@@ -30,9 +30,11 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useSwingStore, type SwingSetup } from '../stores/swingStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 
 const { t, locale } = useI18n()
 const store = useSwingStore()
+const readinessStore = useDataReadinessStore()
 
 // ── Uploader state ────────────────────────────────────────────────────────────
 const dragOver = ref(false)
@@ -175,6 +177,7 @@ async function runScan() {
     store.scanError = err instanceof Error ? err.message : String(err)
   } finally {
     store.scanning = false
+    readinessStore.fetchReadiness()
   }
 }
 
@@ -203,6 +206,7 @@ async function scanFromDisk(filename: string) {
     store.scanError = err instanceof Error ? err.message : String(err)
   } finally {
     store.scanning = false
+    readinessStore.fetchReadiness()
   }
 }
 

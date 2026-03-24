@@ -6,17 +6,25 @@ import { Activity, FlaskConical, History, Waves, BookOpen, TestTube2, TrendingUp
 import LangSwitcher from './components/LangSwitcher.vue'
 import MarketStatus from './components/MarketStatus.vue'
 import DataTicker from './components/DataTicker.vue'
+import DataReadinessBanner from './components/DataReadinessBanner.vue'
 import { useAuthStore } from './stores/authStore'
+import { useDataReadinessStore } from './stores/dataReadinessStore'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const authStore = useAuthStore()
+const readinessStore = useDataReadinessStore()
 
 // Rehydrate user profile on app load (token already in localStorage)
+// Then immediately check data readiness so the banner is populated before
+// the user sees any view.
 onMounted(async () => {
   if (authStore.isAuthenticated && !authStore.user) {
     await authStore.fetchMe()
+  }
+  if (authStore.isAuthenticated) {
+    readinessStore.fetchReadiness()
   }
 })
 
@@ -93,6 +101,9 @@ async function handleLogout() {
 
     <!-- Scrolling data ticker below navbar -->
     <DataTicker />
+
+    <!-- NYSE-calendar data readiness banner (visible when authenticated) -->
+    <DataReadinessBanner v-if="authStore.isAuthenticated" />
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative z-10">
       <router-view />

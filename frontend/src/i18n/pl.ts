@@ -42,6 +42,18 @@ export const pl = {
     updated: 'Zaktualizowano!',
     refresh: 'Odśwież',
   },
+  readiness: {
+    ready: 'Dane aktualne',
+    session: 'Sesja',
+    notReady: 'Dane nieaktualne',
+    expectedSession: 'Oczekiwana sesja NYSE:',
+    dpFeed: 'DP Feed',
+    oiFeed: 'OI Feed',
+    whaleLake: 'Whale Lake',
+    noData: 'brak',
+    checkAgain: 'Sprawdź ponownie',
+    uploadHint: 'Wgraj brakujące pliki CSV aby odblokować pełną analizę',
+  },
   lakeStatus: {
     mainLake: 'Main Lake',
     legacyLake: 'Legacy Lake',

@@ -21,6 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.lake.readiness import check_readiness
 from services import whale_beta_service, whale_legacy_service, whale_main_service
 from services.lake_ingestion import stream_all_lakes
 
@@ -206,6 +207,27 @@ class BetaLakeStatusView(APIView):
                 }
             }
         )
+
+
+class ReadinessView(APIView):
+    """GET /api/readiness — NYSE-calendar-aware data readiness check.
+
+    Returns whether all data components (DP feed, OI feed, whale lake) cover
+    the last expected NYSE trading session, computed from today's date.
+
+    Called on every app startup and after every CSV upload so the UI can
+    immediately reflect whether the analyst is operating on current data.
+    """
+
+    def get(self, request: Request) -> Response:
+        """
+        Computes and returns the current data readiness status.
+
+        Returns:
+            Response: ReadinessResult dict — ready flag, last_expected_session,
+                and per-component status (ok + latest date).
+        """
+        return Response(check_readiness())
 
 
 @method_decorator(csrf_exempt, name="dispatch")

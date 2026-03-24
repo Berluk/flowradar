@@ -229,6 +229,10 @@ def _apply_base_filters(df: pl.DataFrame) -> pl.DataFrame:
     1. DTE window   : 30 <= dte <= 45  (mid-term positioning window — premium selling horizon)
     2. Price floor  : stock_price > $10  (removes penny stocks and micro-caps
                       where OI spikes are retail/binary-event speculation)
+                      NULL stock_price is treated as UNKNOWN (pass-through) rather than
+                      zero. Some providers (e.g. Unusual Whales) occasionally omit this
+                      column entirely — filling with 0 would silently drop the whole
+                      dataset. Unknown price is preferable to a false-negative blackout.
     3. Multi-leg cap: prev_multi_leg_volume / (prev_vol + 1) < 30%
                       Rows where >30% of yesterday's volume was multi-leg
                       (spreads, collars, covered writes) are excluded.
@@ -244,10 +248,12 @@ def _apply_base_filters(df: pl.DataFrame) -> pl.DataFrame:
     multi_leg_ratio = pl.col("prev_multi_leg_volume").fill_null(0.0) / (
         pl.col("prev_vol").fill_null(0.0) + 1.0
     )
+    # NULL stock_price → pass-through (unknown price, not penny stock)
+    price_ok = pl.col("stock_price").is_null() | (pl.col("stock_price") > MIN_STOCK_PRICE)
     return df.filter(
         (pl.col("dte") >= MIN_DTE)
         & (pl.col("dte") <= MAX_DTE)
-        & (pl.col("stock_price").fill_null(0.0) > MIN_STOCK_PRICE)
+        & price_ok
         & (multi_leg_ratio < MAX_MULTI_LEG_RATIO)
     )
 

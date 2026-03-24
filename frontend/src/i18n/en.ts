@@ -42,6 +42,18 @@ export const en = {
     updated: 'Updated!',
     refresh: 'Refresh',
   },
+  readiness: {
+    ready: 'Data current',
+    session: 'Session',
+    notReady: 'Data not current',
+    expectedSession: 'Expected NYSE session:',
+    dpFeed: 'DP Feed',
+    oiFeed: 'OI Feed',
+    whaleLake: 'Whale Lake',
+    noData: 'missing',
+    checkAgain: 'Check again',
+    uploadHint: 'Upload the missing CSV files to enable full analysis',
+  },
   lakeStatus: {
     mainLake: 'Main Lake',
     legacyLake: 'Legacy Lake',

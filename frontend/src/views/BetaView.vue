@@ -2,6 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBetaStore } from '../stores/betaStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 import AnalysisForm from '../components/AnalysisForm.vue'
 import CsvUpload from '../components/CsvUpload.vue'
 import LiveTerminal from '../components/LiveTerminal.vue'
@@ -10,6 +11,7 @@ import { RefreshCw, CheckCircle, FlaskConical, ShieldCheck, ShieldAlert, BarChar
 
 const { t, locale } = useI18n()
 const store = useBetaStore()
+const readinessStore = useDataReadinessStore()
 
 let _analysisTicker = ''
 
@@ -174,6 +176,7 @@ function handleUpload(file: File) {
     .finally(() => {
       store.betaUploading = false
       store.fetchBetaLakeStatus()
+      readinessStore.fetchReadiness()
     })
 }
 

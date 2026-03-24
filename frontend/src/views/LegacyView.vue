@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAnalysisStore } from '../stores/analysisStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 import AnalysisForm from '../components/AnalysisForm.vue'
 import CsvUpload from '../components/CsvUpload.vue'
 import LiveTerminal from '../components/LiveTerminal.vue'
@@ -15,6 +16,7 @@ import { RefreshCw, FlaskConical, CheckCircle } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const store = useAnalysisStore()
+const readinessStore = useDataReadinessStore()
 
 let _analysisTicker = ''
 
@@ -143,6 +145,7 @@ function handleUpload(file: File) {
     .finally(() => {
       store.legacyUploading = false
       store.fetchLakeStatus()
+      readinessStore.fetchReadiness()
     })
 }
 

@@ -193,7 +193,7 @@ async def stream_ai_interpretation(
     """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not set. Add it to backend/.env to enable AI analysis.")
+        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable AI analysis.")
 
     model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
 

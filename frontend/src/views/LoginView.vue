@@ -4,10 +4,12 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Waves, LogIn } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/authStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 
 const router = useRouter()
 const { t } = useI18n()
 const authStore = useAuthStore()
+const readinessStore = useDataReadinessStore()
 
 const email = ref('')
 const password = ref('')
@@ -19,6 +21,7 @@ async function handleLogin() {
   loading.value = true
   try {
     await authStore.login(email.value.trim(), password.value)
+    readinessStore.fetchReadiness()
     await router.push('/')
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : t('auth.loginError')

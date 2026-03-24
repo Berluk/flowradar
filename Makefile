@@ -5,7 +5,7 @@ WHALE_LEGACY  = whale_pool_feed_legacy.py
 WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake install install-dev lint format format-check django django-check django-migrate django-migrations django-admin-superuser migrate-data migrate-data-apply migrate
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration check-after-upload verify-lake install install-dev lint format format-check django django-check django-migrate django-migrations django-admin-superuser migrate-data migrate-data-apply migrate
 
 help:
 	@echo "🛠️  FlowRadar Dark Pool Toolset"
@@ -36,6 +36,7 @@ help:
 	@echo "  make test-main                    -> Tests for main script (whale_pool_feed.py)"
 	@echo "  make test-legacy                  -> Legacy tests (whale_pool_feed_legacy.py)"
 	@echo "  make test-integration             -> Lake integrity tests (CSV completeness vs lake)"
+	@echo "  make check-after-upload           -> Post-upload readiness: Whale lakes + OI Swing sync"
 	@echo "  make verify-lake                  -> Full lake verification (all integration tests)"
 	@echo ""
 	@echo "Examples:"
@@ -98,6 +99,12 @@ test-legacy:
 	$(PYTHON) -m pytest tests/legacy/ -v
 
 test-integration:
+	$(PYTHON) -m pytest tests/integration/ -m integration -v --tb=short
+
+check-after-upload:
+	@echo "🔍 Post-upload readiness check (Whale lakes + OI Swing feed)..."
+	@echo "   Running all integration tests — completeness, calendar, data quality, swing sync"
+	@echo ""
 	$(PYTHON) -m pytest tests/integration/ -m integration -v --tb=short
 
 verify-lake:

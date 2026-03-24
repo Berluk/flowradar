@@ -7,6 +7,8 @@ from django.urls import path
 from apps.lake import views
 
 urlpatterns = [
+    # ── Data readiness (NYSE-calendar-aware) ───────────────────────────────────
+    path("readiness", views.ReadinessView.as_view(), name="readiness"),
     # ── Lake status ────────────────────────────────────────────────────────────
     path("lake/status", views.LakeStatusView.as_view(), name="lake-status"),
     # ── Lake upload (main + legacy share one view, mode injected from URL) ────

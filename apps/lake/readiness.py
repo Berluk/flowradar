@@ -64,27 +64,31 @@ class ReadinessResult(TypedDict):
 
 def get_last_expected_session() -> str | None:
     """
-    Returns the ISO date string of the last completed NYSE trading session.
+    Returns the ISO date string of the last NYSE trading session for which
+    EOD data is expected.
 
-    "Last completed" = the most recent session that ended strictly before today.
+    Includes today if today is a NYSE trading day — dark pool EOD reports are
+    available after market close, so once the user has uploaded today's file
+    the expected session IS today, not yesterday.
+
     Uses exchange_calendars (XNYS) to handle weekends, Good Friday, Thanksgiving,
     Christmas, and all other NYSE holidays correctly.
 
     Returns:
-        str | None: ISO date string (e.g. "2026-03-23"), or None on failure.
+        str | None: ISO date string (e.g. "2026-03-24"), or None on failure.
 
     Examples:
-        today=2026-03-24 (Tue)            → "2026-03-23"
-        today=2026-03-23 (Mon)            → "2026-03-20"
-        today=2026-04-03 (Good Friday)    → "2026-04-02"
-        today=2026-04-05 (Easter Sunday)  → "2026-04-02"
+        today=2026-03-24 (Tue, trading day)   → "2026-03-24"
+        today=2026-03-22 (Sun)                → "2026-03-20"
+        today=2026-04-03 (Good Friday)        → "2026-04-02"
+        today=2026-04-05 (Easter Sunday)      → "2026-04-02"
     """
     try:
         nyse = xcals.get_calendar("XNYS")
         today = datetime.date.today()
-        yesterday = today - datetime.timedelta(days=1)
         lookback_start = today - datetime.timedelta(days=14)
-        sessions = nyse.sessions_in_range(str(lookback_start), str(yesterday))
+        # Include today: if today is a trading day the EOD file is expected
+        sessions = nyse.sessions_in_range(str(lookback_start), str(today))
         if not len(sessions):
             return None
         return sessions[-1].date().isoformat()
@@ -160,9 +164,9 @@ def check_readiness() -> ReadinessResult:
     oi_latest = _latest_csv_date(OI_FEED_DIR, _OI_CSV_PATTERN)
     lake_latest = _latest_lake_date()
 
-    dp_ok = last_expected is not None and dp_latest == last_expected
-    oi_ok = last_expected is not None and oi_latest == last_expected
-    lake_ok = last_expected is not None and lake_latest == last_expected
+    dp_ok = last_expected is not None and dp_latest is not None and dp_latest >= last_expected
+    oi_ok = last_expected is not None and oi_latest is not None and oi_latest >= last_expected
+    lake_ok = last_expected is not None and lake_latest is not None and lake_latest >= last_expected
 
     return ReadinessResult(
         ready=dp_ok and oi_ok and lake_ok,

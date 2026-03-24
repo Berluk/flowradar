@@ -1,16 +1,17 @@
 """
-gemini_service.py — Async streaming client for Gemini 3.1 Pro (AI interpretation).
+gemini_service.py — Async streaming client for Gemini 2.5 Pro (AI interpretation).
 
 Filters raw terminal logs to extract only signal-rich lines (block trades,
 anomalies, regime changes) before sending to the model, minimising token cost.
 
 Environment variables required:
     GEMINI_API_KEY — Google AI Studio API key
-    GEMINI_MODEL   — Optional override, defaults to gemini-3.1-pro-preview
+    GEMINI_MODEL   — Optional override, defaults to gemini-2.5-pro
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 from collections.abc import AsyncGenerator
@@ -25,7 +26,11 @@ from opex_calendar import get_opex_context
 # Constants
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
+_DEFAULT_MODEL = "models/gemini-2.5-pro"
+
+# Hard timeout for the Gemini streaming call (seconds).
+# Prevents indefinite hangs when a preview model stops responding.
+_STREAM_TIMEOUT_SECONDS = 180
 
 _SYSTEM_PROMPT = (
     "You are an advanced financial markets analyst and critical thinking partner, "
@@ -220,16 +225,22 @@ async def stream_ai_interpretation(
             max_output_tokens=8192,
         )
 
-        async for chunk in await client.aio.models.generate_content_stream(
-            model=model_name,
-            contents=prompt,
-            config=config,
-        ):
-            text = chunk.text
-            if text:
-                yield text
+        async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
+            async for chunk in await client.aio.models.generate_content_stream(
+                model=model_name,
+                contents=prompt,
+                config=config,
+            ):
+                text = chunk.text
+                if text:
+                    yield text
 
     except RuntimeError:
         raise
+    except TimeoutError:
+        raise RuntimeError(
+            f"Gemini model '{model_name}' timed out after {_STREAM_TIMEOUT_SECONDS}s "
+            "without responding. Try a different model or retry later."
+        ) from None
     except Exception as exc:
         raise RuntimeError(f"Gemini API call failed: {exc}") from exc

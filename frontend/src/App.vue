@@ -16,12 +16,16 @@ const { t } = useI18n()
 const authStore = useAuthStore()
 const readinessStore = useDataReadinessStore()
 
-// Rehydrate user profile on app load (token already in localStorage)
-// Then immediately check data readiness so the banner is populated before
-// the user sees any view.
+// Rehydrate user profile on app load (token already in localStorage).
+// If the server rejects the token (e.g. after a restart), clear tokens and
+// redirect to login so the user never sees a broken partial view.
 onMounted(async () => {
   if (authStore.isAuthenticated && !authStore.user) {
     await authStore.fetchMe()
+    if (!authStore.isAuthenticated) {
+      router.push('/login')
+      return
+    }
   }
   if (authStore.isAuthenticated) {
     readinessStore.fetchReadiness()

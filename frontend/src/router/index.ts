@@ -30,8 +30,20 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
 
-  if (to.meta.requiresAuth && !authStore.isAuthenticated) {
-    return { path: '/login' }
+  if (to.meta.requiresAuth) {
+    // No token at all → redirect immediately
+    if (!authStore.isAuthenticated) {
+      return { path: '/login' }
+    }
+    // Token exists in localStorage but user not yet validated against the server.
+    // This catches the "server was restarted, old token still in localStorage" case.
+    if (!authStore.user) {
+      await authStore.fetchMe()
+      if (!authStore.isAuthenticated) {
+        // Server rejected the token (401) — clear tokens and send to login
+        return { path: '/login' }
+      }
+    }
   }
 
   // Redirect already-authenticated users away from login/register

@@ -65,11 +65,16 @@ class ReadinessResult(TypedDict):
 def get_last_expected_session() -> str | None:
     """
     Returns the ISO date string of the last NYSE trading session for which
-    EOD data is expected.
+    EOD data is expected (i.e. the session has already fully closed).
 
-    Includes today if today is a NYSE trading day — dark pool EOD reports are
-    available after market close, so once the user has uploaded today's file
-    the expected session IS today, not yesterday.
+    A session is only "expected" once NYSE market close (4:00 PM ET) has passed.
+    The exact close timestamp is read from exchange_calendars so early-close days
+    (day before Thanksgiving, Christmas Eve, etc.) are handled correctly.
+
+    Rules:
+      - Today is a NYSE trading day AND 4 PM ET has passed → include today
+      - Today is a NYSE trading day but session not yet closed → last prior session
+      - Today is a weekend or NYSE holiday → last prior session
 
     Uses exchange_calendars (XNYS) to handle weekends, Good Friday, Thanksgiving,
     Christmas, and all other NYSE holidays correctly.
@@ -78,17 +83,28 @@ def get_last_expected_session() -> str | None:
         str | None: ISO date string (e.g. "2026-03-24"), or None on failure.
 
     Examples:
-        today=2026-03-24 (Tue, trading day)   → "2026-03-24"
-        today=2026-03-22 (Sun)                → "2026-03-20"
-        today=2026-04-03 (Good Friday)        → "2026-04-02"
-        today=2026-04-05 (Easter Sunday)      → "2026-04-02"
+        today=2026-03-25 08:00 ET (before open)  → "2026-03-24"
+        today=2026-03-25 17:00 ET (after close)  → "2026-03-25"
+        today=2026-03-22 (Sunday)                → "2026-03-20"
+        today=2026-04-03 (Good Friday)           → "2026-04-02"
     """
     try:
         nyse = xcals.get_calendar("XNYS")
         today = datetime.date.today()
+        today_str = str(today)
+        now_utc = datetime.datetime.now(datetime.UTC)
         lookback_start = today - datetime.timedelta(days=14)
-        # Include today: if today is a trading day the EOD file is expected
-        sessions = nyse.sessions_in_range(str(lookback_start), str(today))
+
+        if nyse.is_session(today_str):
+            # session_close() returns a UTC-aware pd.Timestamp
+            close_utc = nyse.session_close(today_str).to_pydatetime()
+            # Include today only if the session has already closed
+            upper = today_str if now_utc >= close_utc else str(today - datetime.timedelta(days=1))
+        else:
+            # Weekend or NYSE holiday — data can only be from a prior session
+            upper = str(today - datetime.timedelta(days=1))
+
+        sessions = nyse.sessions_in_range(str(lookback_start), upper)
         if not len(sessions):
             return None
         return sessions[-1].date().isoformat()

@@ -52,6 +52,7 @@ export const en = {
     whaleLake: 'Whale Lake',
     noData: 'missing',
     checkAgain: 'Check again',
+    checkedAt: 'Checked at',
     uploadHint: 'Upload the missing CSV files to enable full analysis',
   },
   lakeStatus: {
@@ -180,8 +181,8 @@ export const en = {
     compareColMainFloor: 'Main floor',
     compareColBetaFloor: 'Beta floor',
     compareColRatio: 'Ratio',
-    noiseInterpLess: '{shares} shares less than Main — filtered-out noise was net-buying. Main counted it as accumulation.',
-    noiseInterpMore: '{shares} shares more than Main — filtered-out noise was net-selling. Main counted it as distribution.',
+    noiseInterpLess: 'Filtered mid-tier noise was net-buying ({shares} sh) — Beta ignores it.',
+    noiseInterpMore: 'Filtered mid-tier noise was net-selling ({shares} sh) — Beta ignores it.',
   },
   ai: {
     panelTitle: 'AI Analysis · Gemini 3.1 Pro',

@@ -655,7 +655,10 @@ class SwingSearchView(View):
                     for e in os.scandir(_OI_FEED_DIR)
                     if e.name.lower().endswith(".csv") and e.is_file()
                 ],
-                key=lambda e: e.name,
+                # Sort by extracted YYYY-MM-DD date — identical key to SwingFilesView —
+                # so "Najnowszy" always resolves to the file with the highest calendar
+                # date, not just the lexicographically last filename.
+                key=lambda e: m.group(1) if (m := _OI_DATE_RE.search(e.name)) else "",
                 reverse=True,
             )
             if not candidates:

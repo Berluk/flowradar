@@ -163,9 +163,16 @@ class AnalysisStreamView(View):
             chart_url = f"/api/charts/{mode}/{os.path.basename(chart_rel)}" if chart_rel else None
 
             summary_json: str | None = None
+            history_snapshot: str | None = None
             if not error_occurred and mode == "main":
                 summary_json = await anyio.to_thread.run_sync(
                     lambda: whale_main_service.build_summary_json(ticker, min_dom)
+                )
+                history_snapshot = (
+                    await anyio.to_thread.run_sync(
+                        lambda: whale_main_service.build_history_snapshot(ticker)
+                    )
+                    or None
                 )
 
             run.status = AnalysisRun.STATUS_ERROR if error_occurred else AnalysisRun.STATUS_DONE
@@ -175,7 +182,7 @@ class AnalysisStreamView(View):
 
             yield (
                 f"event: done\n"
-                f"data: {json.dumps({'run_id': run.pk, 'ticker': ticker, 'chart_url': chart_url, 'status': run.status, 'summary_json': summary_json})}\n\n"
+                f"data: {json.dumps({'run_id': run.pk, 'ticker': ticker, 'chart_url': chart_url, 'status': run.status, 'summary_json': summary_json, 'history_snapshot': history_snapshot})}\n\n"
             )
 
         return _sse_response(event_generator())

@@ -44,20 +44,33 @@ export const useDataReadinessStore = defineStore('dataReadiness', () => {
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
+  /** Active AbortController — cancelled and replaced on every new fetch. */
+  let _abortController: AbortController | null = null
+
   /**
    * Fetches the readiness status from the backend.
-   * Silent fail — never blocks the UI if the API is unreachable.
+   * - Aborts any in-flight request before starting a new one (no stale loading state).
+   * - 10 s timeout via AbortController — loading never hangs forever.
+   * - Silent fail — readiness is informational, not blocking.
    */
   async function fetchReadiness(): Promise<void> {
+    // Abort any previous in-flight request so loading can never get stuck.
+    _abortController?.abort()
+    _abortController = new AbortController()
+    const signal = _abortController.signal
+
+    const timeoutId = setTimeout(() => _abortController?.abort(), 10_000)
+
     loading.value = true
     try {
-      const res = await fetch('/api/readiness')
+      const res = await fetch('/api/readiness', { signal })
       if (!res.ok) return
       readiness.value = (await res.json()) as ReadinessResult
       lastChecked.value = new Date()
     } catch {
       // Silent fail — readiness is informational, not blocking
     } finally {
+      clearTimeout(timeoutId)
       loading.value = false
     }
   }

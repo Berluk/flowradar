@@ -32,6 +32,11 @@ const props = defineProps<{
   /** Latest date present in the whale lake (YYYY-MM-DD). Stored in cache so user can
    *  see whether the cached analysis used current or stale data. */
   lakeDataDate?: string | null
+  /** Plain-text statistical table of the last ~20 sessions from the whale lake.
+   *  Injected verbatim into the Gemini prompt, never filtered, so the model can
+   *  detect gradual trend shifts (e.g. declining dominance, CVD drift) that
+   *  would be invisible in individual session alert lines. */
+  historySnapshot?: string | null
 }>()
 
 const store = useAnalysisStore()
@@ -167,6 +172,7 @@ watch(
   { immediate: true },
 )
 
+
 // ── Core streaming logic ──────────────────────────────────────────────────────
 async function runAnalysis() {
   if (!canAnalyze.value) return
@@ -186,6 +192,7 @@ async function runAnalysis() {
         summary_json: props.summaryJson,
         raw_logs: props.rawLogs,
         locale: aiLocale.value,
+        history_snapshot: props.historySnapshot ?? null,
       }),
     })
 

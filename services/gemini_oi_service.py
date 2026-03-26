@@ -29,7 +29,7 @@ from google.genai import types as genai_types
 # Model config
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "models/gemini-2.5-pro"
+_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
 
 # Hard timeout for the Gemini streaming call (seconds).
 # Prevents indefinite hangs when a preview model stops responding.

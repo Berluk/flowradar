@@ -534,6 +534,7 @@ dependencies = [
     { name = "django-environ" },
     { name = "djangorestframework" },
     { name = "djangorestframework-simplejwt" },
+    { name = "exchange-calendars" },
     { name = "google-genai" },
     { name = "matplotlib" },
     { name = "numpy" },
@@ -552,7 +553,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "exchange-calendars" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -571,6 +571,7 @@ requires-dist = [
     { name = "django-environ", specifier = ">=0.11" },
     { name = "djangorestframework", specifier = ">=3.15" },
     { name = "djangorestframework-simplejwt", specifier = ">=5.3" },
+    { name = "exchange-calendars", specifier = ">=4.13.2" },
     { name = "google-genai", specifier = ">=1.0.0" },
     { name = "matplotlib" },
     { name = "numpy" },
@@ -589,7 +590,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "exchange-calendars", specifier = ">=4.13.2" },
     { name = "pre-commit", specifier = ">=4.5.1" },
     { name = "pytest", specifier = ">=7.0" },
     { name = "pytest-asyncio", specifier = ">=0.23" },

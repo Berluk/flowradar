@@ -18,6 +18,12 @@ import { useDataReadinessStore } from '../stores/dataReadinessStore'
 const { t } = useI18n()
 const store = useDataReadinessStore()
 
+/** HH:MM:SS of the last successful readiness check, or null. */
+const lastCheckedTime = computed((): string | null => {
+  if (!store.lastChecked) return null
+  return store.lastChecked.toLocaleTimeString()
+})
+
 // Derived state
 const state = computed((): 'loading' | 'ready' | 'not_ready' => {
   if (store.loading && store.readiness === null) return 'loading'
@@ -138,16 +144,20 @@ function componentStatus(key: Component['key']) {
         </div>
 
         <!-- Right: refresh button -->
-        <button
-          class="flex items-center gap-1.5 shrink-0 px-3 py-1.5 rounded-lg border border-amber-500/30
-                 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:text-amber-200
-                 text-xs font-medium transition-all disabled:opacity-50"
-          :disabled="store.loading"
-          @click="store.fetchReadiness()"
-        >
-          <RefreshCw class="w-3.5 h-3.5" :class="store.loading ? 'animate-spin' : ''" />
-          {{ t('readiness.checkAgain') }}
-        </button>
+        <div class="flex flex-col items-end gap-1 shrink-0">
+          <button
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40
+                   bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 hover:text-amber-100
+                   text-xs font-medium transition-all cursor-pointer active:scale-95"
+            @click="store.fetchReadiness()"
+          >
+            <RefreshCw class="w-3.5 h-3.5" :class="store.loading ? 'animate-spin' : ''" />
+            {{ t('readiness.checkAgain') }}
+          </button>
+          <span v-if="lastCheckedTime" class="text-[10px] text-amber-600 font-mono">
+            {{ t('readiness.checkedAt') }} {{ lastCheckedTime }}
+          </span>
+        </div>
 
       </div>
     </div>

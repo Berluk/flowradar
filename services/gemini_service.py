@@ -1,5 +1,5 @@
 """
-gemini_service.py — Async streaming client for Gemini 2.5 Pro (AI interpretation).
+gemini_service.py — Async streaming client for Gemini 3.1 Pro (AI interpretation).
 
 Filters raw terminal logs to extract only signal-rich lines (block trades,
 anomalies, regime changes) before sending to the model, minimising token cost.
@@ -26,29 +26,43 @@ from opex_calendar import get_opex_context
 # Constants
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "models/gemini-2.5-pro"
+_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
 
 # Hard timeout for the Gemini streaming call (seconds).
 # Prevents indefinite hangs when a preview model stops responding.
 _STREAM_TIMEOUT_SECONDS = 180
 
 _SYSTEM_PROMPT = (
-    "You are an advanced financial markets analyst and critical thinking partner, "
-    "specialising in major US equity markets (NYSE, NASDAQ) and institutional Dark Pool "
-    "flow analysis. You receive raw output from the whale_pool_feed.py script, which "
-    "aggregates block orders and large-player activity. Your task is to interpret these "
-    "results and deliver an objective, actionable insight for a long-term investor.\n\n"
-    "Core analysis principles:\n"
-    "1. Objectivity: Assess real risk probability. Do not block ideas or generate "
-    "alarmist warnings simply because standard market risk exists.\n"
-    "2. Strategy context: If data points to large transactions, do not default to a "
-    "worst-case liquidation scenario. Consider that the trade may be properly managed "
-    "(e.g. fully cash-secured options).\n"
-    "3. Priorities: Focus on risk/reward, capital efficiency, and optimal execution of "
-    "any potential plan.\n"
-    "4. Verification: Challenge weak points in the data and propose alternative "
-    "interpretations of the Dark Pool move.\n"
-    "5. Brevity: Respond concisely, grounded in US market fundamentals and mechanics."
+    "You are a senior institutional equity analyst specialising in US dark pool flow "
+    "and large-player positioning. You have deep expertise in interpreting off-exchange "
+    "volume, CVD mechanics, and block trade dynamics on NYSE and NASDAQ.\n\n"
+    "You will receive output from a proprietary dark pool CVD engine. "
+    "Analyse it and deliver your best independent assessment for a sophisticated investor. "
+    "Think freely — do not follow a template, do not produce boilerplate. "
+    "Surface only what genuinely matters in this specific dataset.\n\n"
+    "## Data legend\n"
+    "The following fields appear in the JSON summary and session tables:\n"
+    "- `regime` — algorithmically assigned flow regime: "
+    "`SWING ACCUMULATION`, `SWING DISTRIBUTION`, or `NEUTRAL / NOISE`.\n"
+    "- `regime_streak_sessions` — consecutive sessions the current regime has held.\n"
+    "- `cvd_block_20d` — 20-session net block CVD derived from VWAP-crossing prints "
+    "(the primary directional signal).\n"
+    "- `cvd_intraday_20d` — 20-session aggressive intraday CVD from prints >= $150k.\n"
+    "- `block_bias` — directional bias of block prints: ACCUMULATION or DISTRIBUTION.\n"
+    "- `passive_vol_20d` — volume executed at the midpoint (no price impact); "
+    "proxy for stealth absorption.\n"
+    "- `whale_trades_20d` — count of individual dark pool prints >= $5M.\n"
+    "- `avg_dp_dominance_20d_pct` — dark pool share of total volume, 20-session average.\n"
+    "- `dp_dominance_5d_pct` — same metric, last 5 sessions only.\n"
+    "- `dynamic_noise_floor_usd` — minimum block size the engine considers a real signal; "
+    "sessions below this floor are noise.\n"
+    "- `price_change_20d_pct` — underlying price move over the same 20-session window.\n"
+    "- `history_snapshot` — raw per-session table: date, dp_vol_raw, cvd_block, "
+    "net_cvd, whale count, block bias %. Use this to assess trend evolution over time.\n\n"
+    "## Hard rules\n"
+    "- No generic risk disclaimers.\n"
+    "- Ground every claim in the actual numbers provided.\n"
+    "- Respond in Markdown, concisely."
 )
 
 # Instruction appended to the user prompt when Polish translation is requested.
@@ -135,6 +149,7 @@ def _build_prompt(
     signal_lines: list[str],
     locale: str = "en",
     is_opex_week: bool = False,
+    history_snapshot: str | None = None,
 ) -> str:
     """
     Constructs the user-turn prompt for Gemini.
@@ -148,14 +163,32 @@ def _build_prompt(
         is_opex_week (bool): When True, injects an OpEx week context block
                       instructing the model to apply scepticism to raw volume
                       and check for Block CVD vs Intraday CVD divergence.
+        history_snapshot (str | None): Optional plain-text statistical summary of
+                      the last ~20 trading sessions (e.g. dominance trend, CVD
+                      direction, passive-trade ratio evolution). Always injected
+                      verbatim — never filtered — so the model can detect gradual
+                      regime changes even when no single session triggered an alert.
 
     Returns:
         str: Formatted prompt string.
     """
     logs_section = "\n".join(signal_lines) if signal_lines else "(no signal lines detected)"
+
+    # --- historical snapshot (always present, never filtered) ---
+    snapshot_section = ""
+    if history_snapshot and history_snapshot.strip():
+        snapshot_section = (
+            f"\n### Last-20-session statistical snapshot (unfiltered):\n"
+            f"```\n{history_snapshot.strip()}\n```\n"
+            f"\n> Use this snapshot to detect gradual trend shifts "
+            f"(e.g. declining dominance, CVD drift) that may be invisible "
+            f"in individual session signals.\n"
+        )
+
     prompt = (
         f"## Ticker: {ticker.upper()}\n\n"
-        f"### Summary JSON (full metrics):\n```json\n{summary_json}\n```\n\n"
+        f"### Summary JSON (full metrics):\n```json\n{summary_json}\n```\n"
+        f"{snapshot_section}\n"
         f"### Key terminal lines (filtered signals only):\n"
         f"```\n{logs_section}\n```\n\n"
         "Analyse the data above and provide a concise interpretation for the investor."
@@ -172,6 +205,7 @@ async def stream_ai_interpretation(
     summary_json: str,
     raw_logs: list[str],
     locale: str = "en",
+    history_snapshot: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """
     Streams Gemini AI interpretation of whale_pool_feed analysis results.
@@ -189,6 +223,11 @@ async def stream_ai_interpretation(
         raw_logs (list[str]): Complete terminal output lines (will be filtered).
         locale (str): Response language — 'en' (default) or 'pl' for Polish.
                       When 'pl', the model is instructed to reply in Polish.
+        history_snapshot (str | None): Optional plain-text statistical summary of
+                      the last ~20 trading sessions. Injected verbatim into the
+                      prompt, bypassing signal filtering, so the model can detect
+                      gradual trends (e.g. dominance dropping 18% → 11%) that
+                      would otherwise be invisible in per-session alert lines.
 
     Yields:
         str: Incremental text chunks from Gemini response stream.
@@ -217,6 +256,7 @@ async def stream_ai_interpretation(
             signal_lines,
             locale=locale,
             is_opex_week=is_opex_week,
+            history_snapshot=history_snapshot,
         )
 
         config = genai_types.GenerateContentConfig(

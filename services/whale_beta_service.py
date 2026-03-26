@@ -342,8 +342,29 @@ async def compute_compare_metrics(ticker: str) -> dict:
             beta_floor_series = _whale_beta._compute_adv_noise_floor(adv)
             beta_floor = float(beta_floor_series.iloc[-1])
 
+            # ── NaN guard — sparse tickers (small/micro-cap with few DP sessions) ──
+            # Rolling ADV uses min_periods=5; fewer overlap sessions → NaN floor.
+            # int(NaN) raises ValueError — bail early with a clear user-facing error.
+            import math
+
+            _sessions_in_lake = len(df_dp)
+            _overlap_sessions = len(df)
+            if math.isnan(main_floor) or math.isnan(beta_floor) or last_adv == 0.0:
+                return {
+                    "ticker": ticker,
+                    "error": (
+                        f"Not enough data to compute Beta compare for {ticker}. "
+                        f"Lake has {_sessions_in_lake} DP session(s), "
+                        f"{_overlap_sessions} overlap with market data — "
+                        f"rolling ADV requires at least 5 matching sessions. "
+                        f"Beta compare is designed for mid/large-cap tickers with "
+                        f"consistent dark pool activity. Use the Main engine for "
+                        f"small-cap or thinly-traded names like {ticker}."
+                    ),
+                }
+
             floor_ratio = beta_floor / max(main_floor, 1)
-            affected = floor_ratio > 1.05  # more than 5% difference
+            floors_differ = floor_ratio > 1.05  # theoretical floor gap > 5%
 
             # CVD impact: count how many intraday-tier CVD sessions would be
             # filtered differently — use DP_CVD_Intraday_t150k_500k as proxy
@@ -377,10 +398,119 @@ async def compute_compare_metrics(ticker: str) -> dict:
             main_total = float((main_cvd + block).sum())
             beta_total = float((beta_cvd + block).sum())
 
+            # Guard against NaN sums (should not happen after floor guard, but defensive)
+            if math.isnan(main_total):
+                main_total = 0.0
+            if math.isnan(beta_total):
+                beta_total = 0.0
+
             cvd_diff_shares = beta_total - main_total
             cvd_diff_pct = (
                 ((beta_total - main_total) / abs(main_total) * 100) if main_total != 0 else 0.0
             )
+
+            # Practical impact flag: floors differ theoretically AND some tier was
+            # actually filtered differently (empirically verified via CVD diff).
+            # RKLB pattern: floor_ratio=2.0x but cvd_diff=0 → no tier boundary in gap
+            # → floors_differ=True but affected=False (no practical impact).
+            affected = floors_differ and abs(cvd_diff_shares) > 0
+
+            # ── Signal verdict ────────────────────────────────────────────────────────
+            main_bull = main_total > 0
+            beta_bull = beta_total > 0
+
+            if main_total == 0 and beta_total == 0:
+                signal_verdict = "neutral"
+                signal_summary_en = "➖ NEUTRAL — Both engines show no net institutional flow over the last 20 sessions."
+                signal_summary_pl = "➖ NEUTRALNY — Oba silniki nie wykryły netto przepływu instytucjonalnego w ostatnich 20 sesjach."
+            elif main_bull and beta_bull:
+                signal_verdict = "bullish"
+                if beta_total > main_total:
+                    signal_summary_en = (
+                        "✅ BULLISH — Both engines confirm institutional accumulation (net buying). "
+                        "Beta's stricter filter shows even stronger demand after removing mid-tier noise."
+                    )
+                    signal_summary_pl = (
+                        "✅ BYCZY — Oba silniki potwierdzają instytucjonalną akumulację (net-kupno). "
+                        "Beta po odfiltrowaniu szumu widzi jeszcze mocniejszy popyt instytucjonalny."
+                    )
+                elif beta_total == main_total:
+                    signal_summary_en = (
+                        "✅ BULLISH — Both engines confirm institutional accumulation (net buying). "
+                        "No CVD difference — Beta's higher noise floor has no practical impact "
+                        "on this ticker (no dark pool activity in the filtered tier range)."
+                    )
+                    signal_summary_pl = (
+                        "✅ BYCZY — Oba silniki potwierdzają instytucjonalną akumulację (net-kupno). "
+                        "Brak różnicy CVD — wyższy próg szumu Bety nie ma wpływu na tę spółkę "
+                        "(brak aktywności dark pool w filtrowanym przedziale transakcji)."
+                    )
+                else:
+                    signal_summary_en = (
+                        "✅ BULLISH — Both engines confirm institutional accumulation (net buying). "
+                        "Beta's stricter filter shows slightly lower demand — mid-tier noise was net-buying, "
+                        "but the bullish reading holds."
+                    )
+                    signal_summary_pl = (
+                        "✅ BYCZY — Oba silniki potwierdzają instytucjonalną akumulację (net-kupno). "
+                        "Beta widzi nieco mniejszy popyt — szum średniej wielkości był lekko kupujący, "
+                        "ale sygnał byczy pozostaje w mocy."
+                    )
+            elif not main_bull and not beta_bull:
+                signal_verdict = "bearish"
+                if beta_total < main_total:
+                    signal_summary_en = (
+                        "🔴 BEARISH — Both engines confirm institutional distribution (net selling). "
+                        "Beta's stricter filter shows even stronger selling pressure after removing mid-tier noise."
+                    )
+                    signal_summary_pl = (
+                        "🔴 NIEDŹWIEDZI — Oba silniki potwierdzają instytucjonalną dystrybucję (net-sprzedaż). "
+                        "Beta po odfiltrowaniu szumu widzi jeszcze silniejszą presję podażową."
+                    )
+                elif beta_total == main_total:
+                    signal_summary_en = (
+                        "🔴 BEARISH — Both engines confirm institutional distribution (net selling). "
+                        "No CVD difference — Beta's higher noise floor has no practical impact "
+                        "on this ticker (no dark pool activity in the filtered tier range)."
+                    )
+                    signal_summary_pl = (
+                        "🔴 NIEDŹWIEDZI — Oba silniki potwierdzają instytucjonalną dystrybucję (net-sprzedaż). "
+                        "Brak różnicy CVD — wyższy próg szumu Bety nie ma wpływu na tę spółkę "
+                        "(brak aktywności dark pool w filtrowanym przedziale transakcji)."
+                    )
+                else:
+                    signal_summary_en = (
+                        "🔴 BEARISH — Both engines confirm institutional distribution (net selling). "
+                        "Beta's stricter filter shows slightly less selling — mid-tier noise was net-selling, "
+                        "but the bearish reading holds."
+                    )
+                    signal_summary_pl = (
+                        "🔴 NIEDŹWIEDZI — Oba silniki potwierdzają instytucjonalną dystrybucję (net-sprzedaż). "
+                        "Beta widzi nieco mniejszą sprzedaż — szum był lekko sprzedażowy, "
+                        "ale sygnał niedźwiedzi pozostaje w mocy."
+                    )
+            elif main_bull and not beta_bull:
+                signal_verdict = "mixed"
+                signal_summary_en = (
+                    "⚠️ MIXED — Main sees net buying, but Beta (stricter filter) sees net selling. "
+                    "Mid-tier trades are driving the apparent accumulation in Main. "
+                    "Real large-block institutional conviction is bearish."
+                )
+                signal_summary_pl = (
+                    "⚠️ MIESZANY — Main widzi net-kupno, ale Beta (ostrzejszy filtr) widzi net-sprzedaż. "
+                    "Transakcje średniej wielkości napędzają pozorną akumulację w Main. "
+                    "Realne przekonanie dużych instytucji jest niedźwiedzie."
+                )
+            else:  # not main_bull and beta_bull
+                signal_verdict = "mixed"
+                signal_summary_en = (
+                    "⚠️ MIXED (stealth accumulation?) — Main sees net selling, but Beta (stricter filter) "
+                    "sees net buying. Large-block institutions are accumulating despite mid-tier distribution."
+                )
+                signal_summary_pl = (
+                    "⚠️ MIESZANY (ukryta akumulacja?) — Main widzi net-sprzedaż, ale Beta (ostrzejszy filtr) "
+                    "widzi net-kupno. Duże instytucje akumulują pomimo dystrybucji mniejszych bloków."
+                )
 
             # Build per-session floor table (last 10 sessions)
             session_table = []
@@ -390,6 +520,11 @@ async def compute_compare_metrics(ticker: str) -> dict:
             for i, (_, row) in enumerate(recent.iterrows()):
                 mf = float(mf_recent.iloc[i]) if i < len(mf_recent) else main_floor
                 bf = float(bf_recent.iloc[i]) if i < len(bf_recent) else beta_floor
+                # Fallback to computed floor if per-session value is NaN
+                if math.isnan(mf):
+                    mf = main_floor
+                if math.isnan(bf):
+                    bf = beta_floor
                 session_table.append(
                     {
                         "date": str(row["Date"])[:10],
@@ -402,7 +537,10 @@ async def compute_compare_metrics(ticker: str) -> dict:
                 )
 
             adv_label = f"${last_adv / 1e9:.1f}B" if last_adv >= 1e9 else f"${last_adv / 1e6:.0f}M"
+            low_adv = last_adv < 25_000_000  # below threshold where Beta adds extra filtering
+
             if affected:
+                # Floors differ AND CVD actually changed — real practical impact
                 reason = (
                     f"ADV {adv_label} — Beta floor ${beta_floor:,.0f} vs Main ${main_floor:,.0f} "
                     f"({floor_ratio:.1f}x higher). "
@@ -414,6 +552,34 @@ async def compute_compare_metrics(ticker: str) -> dict:
                     f"({floor_ratio:.1f}x wyższy). "
                     f"Main traktuje transakcje ${main_floor:,.0f}–${beta_floor:,.0f} jako sygnał instytucjonalny. "
                     f"Beta je odfiltruje jako szum."
+                )
+            elif floors_differ:
+                # Floor gap is real (>5%) but no dark pool tier boundary falls between
+                # main_floor and beta_floor — zero practical CVD impact (RKLB pattern)
+                reason = (
+                    f"ADV {adv_label} — floors differ ({floor_ratio:.1f}x: "
+                    f"Beta ${beta_floor:,.0f} vs Main ${main_floor:,.0f}), "
+                    f"but no dark pool tier boundary falls in that gap. "
+                    f"Beta and Main see identical trades for this ticker."
+                )
+                reason_pl = (
+                    f"ADV {adv_label} — progi teoretycznie różne ({floor_ratio:.1f}x: "
+                    f"Beta ${beta_floor:,.0f} vs Main ${main_floor:,.0f}), "
+                    f"ale żaden tier transakcji dark pool nie wpada w tę lukę. "
+                    f"Beta i Main widzą identyczne transakcje dla tej spółki."
+                )
+            elif low_adv:
+                # ADV too low — Beta's computed floor falls below the $25k hard minimum,
+                # same as Main → both engines are identical by design
+                reason = (
+                    f"ADV {adv_label} is below $25M — Beta's noise floor hits the $25k hard minimum, "
+                    f"same as Main (${main_floor:,.0f}). "
+                    f"Beta's 2× stricter multiplier only kicks in above ~$25M ADV."
+                )
+                reason_pl = (
+                    f"ADV {adv_label} poniżej $25M — próg Bety osiąga hard minimum $25k, "
+                    f"identyczny z Main (${main_floor:,.0f}). "
+                    f"Dwukrotnie ostrzejszy mnożnik Bety działa dopiero powyżej ~$25M ADV."
                 )
             else:
                 reason = (
@@ -427,25 +593,73 @@ async def compute_compare_metrics(ticker: str) -> dict:
                     f"Oba silniki dają ten sam wynik dla tej spółki."
                 )
 
-            # Interpretation of CVD diff sign (for both languages)
+            # Interpretation of CVD diff sign — context-aware (references overall verdict)
             if cvd_diff_shares < 0:
-                noise_interp_en = (
-                    f"Beta sees {abs(int(cvd_diff_shares)):,} shares less than Main — "
-                    f"filtered-out noise was net-buying. Main counted it as accumulation."
-                )
-                noise_interp_pl = (
-                    f"Beta widzi {abs(int(cvd_diff_shares)):,} shares mniej niż Main — "
-                    f"odfiltrowany szum był net-kupujący. Main liczył to jako akumulację."
-                )
+                # Beta sees LESS than Main → filtered noise was net-buying
+                if main_bull and beta_bull:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-buying ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta ignores it, giving a slightly more conservative bullish reading than Main — "
+                        f"but both confirm accumulation."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-kupujący ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta go pomija, więc pokazuje nieco ostrożniejszy sygnał byczy niż Main — "
+                        f"ale oba silniki potwierdzają akumulację."
+                    )
+                elif not main_bull and not beta_bull:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-buying ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta ignores it, revealing even stronger net selling underneath — "
+                        f"both engines confirm distribution."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-kupujący ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta go pomija, odsłaniając jeszcze silniejszą sprzedaż netto — "
+                        f"oba silniki potwierdzają dystrybucję."
+                    )
+                else:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-buying ({abs(int(cvd_diff_shares)):,} sh) — "
+                        f"removing it flipped Beta's reading from Main's direction."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-kupujący ({abs(int(cvd_diff_shares)):,} sh) — "
+                        f"jego usunięcie odwróciło odczyt Bety względem Main."
+                    )
             elif cvd_diff_shares > 0:
-                noise_interp_en = (
-                    f"Beta sees {abs(int(cvd_diff_shares)):,} shares more than Main — "
-                    f"filtered-out noise was net-selling. Main counted it as distribution."
-                )
-                noise_interp_pl = (
-                    f"Beta widzi {abs(int(cvd_diff_shares)):,} shares więcej niż Main — "
-                    f"odfiltrowany szum był net-sprzedażowy. Main liczył to jako dystrybucję."
-                )
+                # Beta sees MORE than Main → filtered noise was net-selling
+                if main_bull and beta_bull:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-selling ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta ignores it, revealing even stronger net buying underneath — "
+                        f"both engines confirm accumulation, Beta more strongly."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-sprzedażowy ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta go pomija, odsłaniając jeszcze mocniejsze kupno netto — "
+                        f"oba silniki potwierdzają akumulację, Beta mocniej."
+                    )
+                elif not main_bull and not beta_bull:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-selling ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta ignores it, giving a slightly more conservative bearish reading — "
+                        f"but both confirm distribution."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-sprzedażowy ({abs(int(cvd_diff_shares)):,} sh). "
+                        f"Beta go pomija, więc pokazuje nieco ostrożniejszy sygnał niedźwiedzi — "
+                        f"ale oba silniki potwierdzają dystrybucję."
+                    )
+                else:
+                    noise_interp_en = (
+                        f"Filtered mid-tier noise was net-selling ({abs(int(cvd_diff_shares)):,} sh) — "
+                        f"removing it flipped Beta's reading from Main's direction."
+                    )
+                    noise_interp_pl = (
+                        f"Odfiltrowany szum był net-sprzedażowy ({abs(int(cvd_diff_shares)):,} sh) — "
+                        f"jego usunięcie odwróciło odczyt Bety względem Main."
+                    )
             else:
                 noise_interp_en = "No CVD difference — both engines produce identical results."
                 noise_interp_pl = "Brak różnicy CVD — oba silniki dają identyczne wyniki."
@@ -458,6 +672,9 @@ async def compute_compare_metrics(ticker: str) -> dict:
                 "beta_floor": int(beta_floor),
                 "floor_ratio": round(floor_ratio, 1),
                 "affected": affected,
+                "signal_verdict": signal_verdict,
+                "signal_summary_en": signal_summary_en,
+                "signal_summary_pl": signal_summary_pl,
                 "reason": reason,
                 "reason_pl": reason_pl,
                 "noise_interp_en": noise_interp_en,

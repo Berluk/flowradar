@@ -31,6 +31,7 @@ const toastSummaryJson = ref<string | null>(null)
 const toastChartUrl = ref<string | null>(null)
 const chartRef = ref<HTMLElement | null>(null)
 const currentRunId = ref<number | null>(null)
+const currentHistorySnapshot = ref<string | null>(null)
 
 async function handleRefresh() {
   refreshing.value = true
@@ -48,6 +49,7 @@ function runAnalysis(ticker: string, minDom: number) {
   toastVisible.value = false
   toastSummaryJson.value = null
   currentRunId.value = null
+  currentHistorySnapshot.value = null
   store.clearAiInterpretation()
   _analysisTicker = ticker
 
@@ -64,6 +66,7 @@ function runAnalysis(ticker: string, minDom: number) {
       if (p.run_id) currentRunId.value = p.run_id
       if (p.summary_json) toastSummaryJson.value = p.summary_json
       else if (p.ticker) toastSummaryJson.value = JSON.stringify({ regime: p.regime ?? '', dp_total_vol: 0 })
+      if (p.history_snapshot) currentHistorySnapshot.value = p.history_snapshot
       toastChartUrl.value = p.chart_url ?? null
       // Mood color — tło strony pulsuje kolorem reżimu
       const regime = p.summary_json ? (JSON.parse(p.summary_json).regime ?? '') : (p.regime ?? '')
@@ -245,6 +248,7 @@ onMounted(handleRefresh)
       :raw-logs="store.mainLogs"
       :run-id="currentRunId"
       :lake-data-date="store.lakeStatus?.main?.latest_date ?? null"
+      :history-snapshot="currentHistorySnapshot"
     />
 
   </div>

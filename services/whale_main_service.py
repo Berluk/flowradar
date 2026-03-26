@@ -233,3 +233,101 @@ def build_summary_json(ticker: str, min_dom: float) -> str:
         return json.dumps(summary)
     except Exception:
         return "{}"
+
+
+def build_history_snapshot(ticker: str, n: int = 20) -> str:
+    """
+    Builds a plain-text statistical table of the last N lake sessions for a ticker.
+
+    Reads the main whale lake and formats key flow metrics chronologically so
+    the AI model can detect gradual trend shifts (e.g. declining block CVD or
+    shrinking whale trade count) that would be invisible in per-session alert lines.
+
+    This snapshot is injected into the Gemini prompt verbatim, bypassing the
+    signal-filtering step, ensuring quiet sessions are never silently dropped.
+
+    Args:
+        ticker (str): Stock ticker symbol.
+        n (int): Number of most-recent sessions to include. Defaults to 20.
+
+    Returns:
+        str: Fixed-width plain-text table, or '' if the lake is missing/empty
+             for this ticker.
+    """
+    import polars as pl
+
+    lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake.parquet")
+    if not os.path.exists(lake_path):
+        return ""
+
+    try:
+        df = (
+            pl.scan_parquet(lake_path)
+            .filter(pl.col("ticker") == ticker.upper())
+            .select(
+                [
+                    "date",
+                    "DP_Total_Vol_Raw",
+                    "DP_CVD_Block",
+                    "DP_Weighted_Net_CVD",
+                    "DP_Whale_Trade_Count",
+                    "DP_Block_Buy_Vol",
+                    "DP_Block_Sell_Vol",
+                ]
+            )
+            .sort("date", descending=True)
+            .limit(n)
+            .collect()
+            .sort("date")  # chronological order in output
+        )
+    except Exception:
+        return ""
+
+    if df.is_empty():
+        return ""
+
+    # Block bias = (buy − sell) / (buy + sell) × 100 → range −100..+100 %
+    df = df.with_columns(
+        pl.when((pl.col("DP_Block_Buy_Vol") + pl.col("DP_Block_Sell_Vol")) > 0)
+        .then(
+            (
+                (pl.col("DP_Block_Buy_Vol") - pl.col("DP_Block_Sell_Vol"))
+                / (pl.col("DP_Block_Buy_Vol") + pl.col("DP_Block_Sell_Vol"))
+                * 100.0
+            ).round(1)
+        )
+        .otherwise(None)
+        .alias("block_bias_pct")
+    )
+
+    header = (
+        f"{'date':<12} "
+        f"{'dp_vol_raw':>12} "
+        f"{'cvd_block':>12} "
+        f"{'net_cvd':>12} "
+        f"{'whales':>7} "
+        f"{'blk_bias%':>10}"
+    )
+    sep = "─" * len(header)
+
+    rows: list[str] = []
+    for r in df.iter_rows(named=True):
+        bias_raw = r["block_bias_pct"]
+        bias = f"{bias_raw:+.1f}%" if bias_raw is not None else "    N/A"
+        cvd_block = r["DP_CVD_Block"] or 0.0
+        net_cvd = r["DP_Weighted_Net_CVD"] or 0.0
+        rows.append(
+            f"{r['date']:<12} "
+            f"{r['DP_Total_Vol_Raw']:>12,} "
+            f"{cvd_block:>+12,.0f} "
+            f"{net_cvd:>+12,.0f} "
+            f"{r['DP_Whale_Trade_Count']:>7} "
+            f"{bias:>10}"
+        )
+
+    legend = (
+        "Columns: date | dp_vol_raw=raw dark-pool volume | cvd_block=block CVD "
+        "(positive=net buying, negative=net selling) | net_cvd=weighted net CVD "
+        "| whales=whale trade count | blk_bias%=block buy/(buy+sell) directional bias"
+    )
+    return f"{header}\n{sep}\n" + "\n".join(rows) + f"\n\n{legend}"

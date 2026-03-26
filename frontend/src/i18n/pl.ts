@@ -52,6 +52,7 @@ export const pl = {
     whaleLake: 'Whale Lake',
     noData: 'brak',
     checkAgain: 'Sprawdź ponownie',
+    checkedAt: 'Sprawdzono o',
     uploadHint: 'Wgraj brakujące pliki CSV aby odblokować pełną analizę',
   },
   lakeStatus: {
@@ -180,8 +181,8 @@ export const pl = {
     compareColMainFloor: 'Próg Main',
     compareColBetaFloor: 'Próg Beta',
     compareColRatio: 'Stosunek',
-    noiseInterpLess: '{shares} shares mniej niż Main — odfiltrowany szum był net-kupujący. Main liczył to jako akumulację.',
-    noiseInterpMore: '{shares} shares więcej niż Main — odfiltrowany szum był net-sprzedażowy. Main liczył to jako dystrybucję.',
+    noiseInterpLess: 'Odfiltrowany szum był net-kupujący ({shares} sh) — Beta go pomija.',
+    noiseInterpMore: 'Odfiltrowany szum był net-sprzedażowy ({shares} sh) — Beta go pomija.',
   },
   ai: {
     panelTitle: 'Analiza AI · Gemini 3.1 Pro',

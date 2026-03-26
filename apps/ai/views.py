@@ -30,6 +30,9 @@ class AiInterpretView(View):
             summary_json (str): Full JSON summary from whale_pool_feed analysis.
             raw_logs (list[str]): Raw terminal output lines.
             locale (str): Response language — 'en' or 'pl' (default 'en').
+            history_snapshot (str | None): Optional plain-text summary of the
+                last ~20 trading sessions. Injected verbatim into the prompt
+                (never filtered) so the model can detect gradual trend shifts.
 
         SSE events:
             chunk → append JSON.parse(data) to displayed text
@@ -48,6 +51,7 @@ class AiInterpretView(View):
         summary_json: str = body.get("summary_json", "")
         raw_logs: list[str] = body.get("raw_logs", [])
         locale: str = body.get("locale", "en")
+        history_snapshot: str | None = body.get("history_snapshot") or None
 
         if not ticker:
 
@@ -63,6 +67,7 @@ class AiInterpretView(View):
                     summary_json=summary_json,
                     raw_logs=raw_logs,
                     locale=locale,
+                    history_snapshot=history_snapshot,
                 ):
                     yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
 

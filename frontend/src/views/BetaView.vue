@@ -357,16 +357,40 @@ onMounted(handleRefresh)
         </div>
 
         <template v-else-if="compareData">
-          <!-- Impact banner — locale-aware reason -->
+          <!-- ── Signal verdict banner (prominent, user-facing) ── -->
           <div
-            class="mt-3 px-4 py-3 rounded-lg text-xs"
+            v-if="compareData.signal_verdict"
+            class="mt-3 px-4 py-3 rounded-lg border"
+            :class="{
+              'bg-emerald-500/10 border-emerald-500/30': compareData.signal_verdict === 'bullish',
+              'bg-red-500/10 border-red-500/30': compareData.signal_verdict === 'bearish',
+              'bg-amber-500/10 border-amber-500/30': compareData.signal_verdict === 'mixed',
+              'bg-gray-500/10 border-gray-500/20': compareData.signal_verdict === 'neutral',
+            }"
+          >
+            <p
+              class="text-sm font-semibold leading-snug"
+              :class="{
+                'text-emerald-300': compareData.signal_verdict === 'bullish',
+                'text-red-300': compareData.signal_verdict === 'bearish',
+                'text-amber-300': compareData.signal_verdict === 'mixed',
+                'text-gray-300': compareData.signal_verdict === 'neutral',
+              }"
+            >
+              {{ locale === 'pl' && compareData.signal_summary_pl ? compareData.signal_summary_pl : compareData.signal_summary_en }}
+            </p>
+          </div>
+
+          <!-- Impact banner — technical threshold explanation (secondary) -->
+          <div
+            class="mt-2 px-4 py-2.5 rounded-lg text-xs"
             :class="compareData.affected
               ? 'bg-orange-500/10 border border-orange-500/30 text-orange-200'
               : 'bg-gray-500/10 border border-gray-500/20 text-gray-400'"
           >
             <div class="flex items-start gap-2">
-              <AlertTriangle v-if="compareData.affected" class="w-4 h-4 text-orange-400 flex-shrink-0 mt-0.5" />
-              <CheckCircle2 v-else class="w-4 h-4 text-gray-500 flex-shrink-0 mt-0.5" />
+              <AlertTriangle v-if="compareData.affected" class="w-3.5 h-3.5 text-orange-400 flex-shrink-0 mt-0.5" />
+              <CheckCircle2 v-else class="w-3.5 h-3.5 text-gray-500 flex-shrink-0 mt-0.5" />
               <span>{{ locale === 'pl' && compareData.reason_pl ? compareData.reason_pl : compareData.reason }}</span>
             </div>
           </div>
@@ -425,13 +449,17 @@ onMounted(handleRefresh)
                 </div>
               </div>
             </div>
-            <!-- Noise interpretation — locale-aware, full sentence from i18n -->
-            <div class="text-xs mt-1" :class="compareData.cvd_diff_shares < 0 ? 'text-orange-300' : 'text-emerald-300'">
-              {{
-                compareData.cvd_diff_shares < 0
-                  ? t('beta.noiseInterpLess', { shares: Math.abs(Number(compareData.cvd_diff_shares)).toLocaleString() })
-                  : t('beta.noiseInterpMore', { shares: Math.abs(Number(compareData.cvd_diff_shares)).toLocaleString() })
-              }}
+            <!-- Noise interpretation — backend-computed, context-aware -->
+            <div
+              class="text-xs mt-1 leading-snug"
+              :class="{
+                'text-emerald-300': compareData.signal_verdict === 'bullish',
+                'text-red-300': compareData.signal_verdict === 'bearish',
+                'text-amber-300': compareData.signal_verdict === 'mixed',
+                'text-gray-400': compareData.signal_verdict === 'neutral' || !compareData.signal_verdict,
+              }"
+            >
+              {{ locale === 'pl' && compareData.noise_interp_pl ? compareData.noise_interp_pl : compareData.noise_interp_en }}
             </div>
           </div>
 

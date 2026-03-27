@@ -42,6 +42,7 @@ import os
 import shutil
 import warnings
 from datetime import timedelta
+from pathlib import Path
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -1147,21 +1148,60 @@ analyze_quantamental_flow_beta._last_audit_json = "{}"  # type: ignore[attr-defi
 
 def plot_whale_cvd_beta(df: pd.DataFrame, ticker: str) -> None:
     """
-    Renders a 3-panel Dark Pool chart for Beta analysis.
-
-    Identical panels to main but saved to charts_whale_beta/ with [BETA] title.
-    Adds a 4th series: Dynamic_Noise_Floor_USD overlay on Panel 3 for visual
-    confirmation that the log-scaled floor is working per-session.
+    Renders a 4-panel Dark Pool chart for Beta analysis:
+        Panel 1: Cumulative CVD vs Price + EMA200
+        Panel 2: Rolling 20D CVD ribbon
+        Panel 3: Daily CVD bars
+        Panel 4 (right): Dark Pool Volume Profile (VAP, 30d)
 
     Args:
         df (pd.DataFrame): Merged analysis DataFrame.
         ticker (str): Stock ticker symbol.
     """
     try:
+        from matplotlib.gridspec import GridSpec
+
+        from services.volume_profile_service import _compute as _compute_vp
+
+        # ── Volume Profile (best-effort) ────────────────────────────────────
+        vp_bars, vp_poc = None, None
+        try:
+            payload = _compute_vp(ticker, 30, 1.0, feed_dir=Path("dark_pool_feed"))
+            vp_bars, vp_poc = payload["bars"], payload["poc_price"]
+        except Exception as exc:
+            print(f"⚠️  [BETA] Volume Profile skipped: {exc}")
+
+        has_vp = vp_bars is not None and len(vp_bars) > 0
+
         plt.style.use("dark_background")
-        fig, (ax1, ax2, ax3) = plt.subplots(
-            3, 1, figsize=(16, 11), gridspec_kw={"height_ratios": [3, 1, 1]}, sharex=True
-        )
+
+        ax_vp = None  # assigned below only when has_vp is True
+
+        if has_vp:
+            fig = plt.figure(figsize=(19, 11), constrained_layout=True)
+            gs = GridSpec(
+                3,
+                2,
+                figure=fig,
+                height_ratios=[3, 1, 1],
+                width_ratios=[5, 1],
+                hspace=0.05,
+                wspace=0.04,
+            )
+            ax1 = fig.add_subplot(gs[0, 0])
+            ax2 = fig.add_subplot(gs[1, 0], sharex=ax1)
+            ax3 = fig.add_subplot(gs[2, 0], sharex=ax1)
+            ax_vp = fig.add_subplot(gs[:, 1])
+        else:
+            fig, (ax1, ax2, ax3) = plt.subplots(
+                3,
+                1,
+                figsize=(16, 11),
+                gridspec_kw={"height_ratios": [3, 1, 1]},
+                sharex=True,
+                constrained_layout=True,
+            )
+            ax_vp = None
 
         dates = df["Date"]
         df["CVD_Zeroed"] = df["Cumulative_Weighted_CVD"] - df["Cumulative_Weighted_CVD"].iloc[0]
@@ -1248,7 +1288,15 @@ def plot_whale_cvd_beta(df: pd.DataFrame, ticker: str) -> None:
 
         ax3.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
         plt.xticks(rotation=45)
-        fig.tight_layout()
+
+        # ── Volume Profile panel ─────────────────────────────────────────────
+        if has_vp and ax_vp is not None and vp_bars is not None:
+            from whale_pool_feed import _draw_vp_panel
+
+            _current_price = float(df["Price"].iloc[-1]) if not df.empty else None
+            _draw_vp_panel(
+                ax_vp, vp_bars, vp_poc, bucket=1.0, price_ax=ax1_r, current_price=_current_price
+            )
 
         os.makedirs(CHARTS_DIR, exist_ok=True)
         current_time = datetime.datetime.now().strftime("%Y-%m-%d")

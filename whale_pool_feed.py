@@ -45,6 +45,7 @@ import os
 import shutil
 import warnings
 from datetime import timedelta
+from pathlib import Path
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -960,24 +961,84 @@ def analyze_quantamental_flow(ticker: str, min_dom: float = 15.0) -> None:
 
 
 # --- 5. CHART ---
+def _load_vp_bars(
+    ticker: str,
+    days: int = 30,
+    bucket: float = 1.0,
+) -> tuple[list, float] | tuple[None, None]:
+    """
+    Loads the last ``days`` EOD CSVs and returns Dark Pool Volume Profile bars.
+
+    Runs synchronously — safe to call from matplotlib chart functions.
+    Returns (None, None) on any failure so the chart renders without the VP panel.
+
+    Args:
+        ticker: Equity ticker symbol.
+        days:   Number of most-recent trading-day CSVs to include.
+        bucket: Price bin width in dollars.
+
+    Returns:
+        Tuple of (bars_list, poc_price) or (None, None) on failure.
+    """
+    try:
+        from services.volume_profile_service import _compute
+
+        payload = _compute(ticker, days, bucket, feed_dir=Path("dark_pool_feed"))
+        return payload["bars"], payload["poc_price"]
+    except Exception as exc:
+        print(f"⚠️  Volume Profile skipped: {exc}")
+        return None, None
+
+
 def plot_whale_cvd(df: pd.DataFrame, ticker: str) -> None:
     """
-    Renders a 3-panel Dark Pool chart:
+    Renders a 4-panel Dark Pool chart:
         Panel 1: Cumulative Weighted CVD vs Public Price + EMA200
         Panel 2: Rolling 20D CVD (structural bias ribbon)
         Panel 3: Daily net CVD bars (buy/sell pressure)
+        Panel 4 (right column): Dark Pool Volume Profile — horizontal VAP histogram
 
-    Output saved to charts_whale/ directory (same as whale_pool_feed.py).
+    Output saved to charts_whale/ directory.
 
     Args:
         df (pd.DataFrame): Merged analysis DataFrame.
         ticker (str): Stock ticker symbol.
     """
     try:
+        from matplotlib.gridspec import GridSpec
+
+        # ── Load Volume Profile data (best-effort — chart renders even on failure) ──
+        vp_bars, vp_poc = _load_vp_bars(ticker, days=30, bucket=1.0)
+
         plt.style.use("dark_background")
-        fig, (ax1, ax2, ax3) = plt.subplots(
-            3, 1, figsize=(16, 11), gridspec_kw={"height_ratios": [3, 1, 1]}, sharex=True
-        )
+
+        has_vp = vp_bars is not None and len(vp_bars) > 0
+
+        if has_vp:
+            fig = plt.figure(figsize=(19, 11), constrained_layout=True)
+            gs = GridSpec(
+                3,
+                2,
+                figure=fig,
+                height_ratios=[3, 1, 1],
+                width_ratios=[5, 1],
+                hspace=0.05,
+                wspace=0.04,
+            )
+            ax1 = fig.add_subplot(gs[0, 0])
+            ax2 = fig.add_subplot(gs[1, 0], sharex=ax1)
+            ax3 = fig.add_subplot(gs[2, 0], sharex=ax1)
+            ax_vp = fig.add_subplot(gs[:, 1])
+        else:
+            fig, (ax1, ax2, ax3) = plt.subplots(
+                3,
+                1,
+                figsize=(16, 11),
+                gridspec_kw={"height_ratios": [3, 1, 1]},
+                sharex=True,
+                constrained_layout=True,
+            )
+            ax_vp = None
 
         dates = df["Date"]
         df["CVD_Zeroed"] = df["Cumulative_Weighted_CVD"] - df["Cumulative_Weighted_CVD"].iloc[0]
@@ -1052,7 +1113,13 @@ def plot_whale_cvd(df: pd.DataFrame, ticker: str) -> None:
 
         ax3.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
         plt.xticks(rotation=45)
-        fig.tight_layout()
+
+        # --- Panel 4 (right): Dark Pool Volume Profile ---
+        if has_vp and ax_vp is not None and vp_bars is not None:
+            _current_price = float(df["Price"].iloc[-1]) if not df.empty else None
+            _draw_vp_panel(
+                ax_vp, vp_bars, vp_poc, bucket=1.0, price_ax=ax1_r, current_price=_current_price
+            )
 
         os.makedirs("charts_whale", exist_ok=True)
         current_time = datetime.datetime.now().strftime("%Y-%m-%d")
@@ -1063,6 +1130,102 @@ def plot_whale_cvd(df: pd.DataFrame, ticker: str) -> None:
 
     except Exception as e:
         print(f"❌ Chart rendering failed: {e}")
+
+
+def _draw_vp_panel(
+    ax_vp,
+    bars: list,
+    poc_price: float,
+    bucket: float,
+    price_ax,
+    current_price: float | None = None,
+) -> None:
+    """
+    Draws a horizontal Dark Pool Volume-at-Price histogram onto ``ax_vp``.
+
+    Color logic (intuitive at a glance):
+      - All bars: blue gradient — opacity proportional to dark pool volume intensity
+        (brighter = more institutional activity at that price level)
+      - POC bar: gold (#f59e0b) — hottest concentration zone, distinct from CVD cyan
+      - Current price: white dashed "NOW" line — where price is relative to DP clusters
+
+    The Y axis is aligned to the price range of ``price_ax`` so bars line up
+    with the price line in Panel 1.
+
+    Args:
+        ax_vp:         Matplotlib axes to draw into (the right VP column).
+        bars:          List of VolumeProfileBar dicts from _load_vp_bars().
+        poc_price:     Price bucket with highest dark pool volume (Point of Control).
+        bucket:        Price bin width used when computing the profile.
+        price_ax:      The twinx price axes from Panel 1 — used to sync Y limits.
+        current_price: Last closing price — drawn as a white "NOW" reference line.
+    """
+    sizes = [b["dp_size"] for b in bars]
+    max_size = max(sizes) if sizes else 1
+
+    for bar in bars:
+        intensity = bar["dp_size"] / max_size  # 0.0 → 1.0
+
+        if bar["is_poc"]:
+            color = "#f59e0b"  # gold — POC, hottest DP concentration zone
+            alpha = 1.0
+        else:
+            color = "#1d4ed8"  # blue — normal DP activity
+            alpha = 0.25 + 0.65 * intensity  # dim bars = low vol, bright = high vol
+
+        ax_vp.barh(
+            bar["price"],
+            bar["dp_size"],
+            height=bucket * 0.82,
+            color=color,
+            alpha=alpha,
+            align="edge",
+        )
+
+    # ── POC marker — gold dashed line + label centered inside the bar ────────
+    poc_center = poc_price + bucket / 2
+    poc_bar_size = next((b["dp_size"] for b in bars if b["is_poc"]), max_size)
+    ax_vp.axhline(poc_center, color="#f59e0b", linewidth=1.2, linestyle="--", alpha=0.95)
+    # Label sits in the middle of the gold bar — black text for contrast
+    ax_vp.text(
+        poc_bar_size * 0.5,
+        poc_price + bucket * 0.41,
+        f"POC ${poc_price:.0f}",
+        color="black",
+        fontsize=6,
+        ha="center",
+        va="center",
+        fontweight="bold",
+    )
+
+    # ── Last Price — white line, label on left edge ───────────────────────────
+    if current_price is not None:
+        ax_vp.axhline(current_price, color="white", linewidth=1.1, linestyle="-", alpha=0.85)
+        ax_vp.text(
+            max_size * 0.02,
+            current_price + bucket * 0.12,
+            f"Last Price ${current_price:.2f}",
+            color="white",
+            fontsize=6,
+            ha="left",
+            va="bottom",
+            fontweight="bold",
+        )
+
+    # ── Sync Y axis to price panel ────────────────────────────────────────────
+    y_min, y_max = price_ax.get_ylim()
+    ax_vp.set_ylim(y_min, y_max)
+
+    # ── Formatting ────────────────────────────────────────────────────────────
+    ax_vp.set_xlim(0, max_size * 1.18)
+    ax_vp.set_facecolor("#0a0a0f")
+    ax_vp.tick_params(axis="y", labelsize=6, labelcolor="#666677", length=2)
+    ax_vp.tick_params(axis="x", labelbottom=False, length=0)
+    ax_vp.set_title("DP Vol\n30d", fontsize=7, color="#666677", pad=4)
+    ax_vp.spines["top"].set_visible(False)
+    ax_vp.spines["right"].set_visible(False)
+    ax_vp.spines["bottom"].set_visible(False)
+    ax_vp.spines["left"].set_color("#333344")
 
 
 # --- ENTRY POINT ---

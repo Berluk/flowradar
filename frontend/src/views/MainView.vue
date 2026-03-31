@@ -12,7 +12,7 @@ import AnalysisToast from '../components/AnalysisToast.vue'
 import HeroHeader from '../components/HeroHeader.vue'
 import IntegrityPanel from '../components/IntegrityPanel.vue'
 import WatchlistPanel from '../components/WatchlistPanel.vue'
-import AiPanel from '../components/AiPanel.vue'
+import AiPanel, { type VolumeProfilePayload } from '../components/AiPanel.vue'
 import { applyMoodColor } from '../composables/useMoodColor'
 import { RefreshCw, CheckCircle } from 'lucide-vue-next'
 
@@ -32,6 +32,7 @@ const toastChartUrl = ref<string | null>(null)
 const chartRef = ref<HTMLElement | null>(null)
 const currentRunId = ref<number | null>(null)
 const currentHistorySnapshot = ref<string | null>(null)
+const currentVolumeProfile = ref<VolumeProfilePayload | null>(null)
 
 async function handleRefresh() {
   refreshing.value = true
@@ -50,6 +51,7 @@ function runAnalysis(ticker: string, minDom: number) {
   toastSummaryJson.value = null
   currentRunId.value = null
   currentHistorySnapshot.value = null
+  currentVolumeProfile.value = null
   store.clearAiInterpretation()
   _analysisTicker = ticker
 
@@ -71,6 +73,8 @@ function runAnalysis(ticker: string, minDom: number) {
       // Mood color — tło strony pulsuje kolorem reżimu
       const regime = p.summary_json ? (JSON.parse(p.summary_json).regime ?? '') : (p.regime ?? '')
       if (regime) applyMoodColor(regime)
+      // Fetch volume profile silently — enriches the AI prompt with WHERE institutions traded
+      fetchVolumeProfile(ticker)
     } catch {}
     store.mainRunning = false
     es.close()
@@ -85,6 +89,26 @@ function runAnalysis(ticker: string, minDom: number) {
   es.onerror = () => {
     store.mainRunning = false
     es.close()
+  }
+}
+
+/**
+ * Fetches the Dark Pool Volume Profile for the given ticker (last 30 days, $1 buckets).
+ * Result is stored in currentVolumeProfile and passed to AiPanel as a prop so it can
+ * be injected into the Gemini prompt at analysis time.
+ * Failures are silent — AI analysis still works without VP data.
+ */
+async function fetchVolumeProfile(ticker: string): Promise<void> {
+  try {
+    const res = await fetch(
+      `/api/market/volume-profile/${encodeURIComponent(ticker)}?days=30&bucket=1.0`
+    )
+    if (res.ok) {
+      currentVolumeProfile.value = await res.json()
+    }
+  } catch {
+    // Non-critical — AI works without VP data
+    currentVolumeProfile.value = null
   }
 }
 
@@ -249,6 +273,7 @@ onMounted(handleRefresh)
       :run-id="currentRunId"
       :lake-data-date="store.lakeStatus?.main?.latest_date ?? null"
       :history-snapshot="currentHistorySnapshot"
+      :volume-profile="currentVolumeProfile"
     />
 
   </div>

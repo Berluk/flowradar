@@ -238,6 +238,7 @@ export const TICKER_DB: TickerMeta[] = [
   { sym: 'NOK', name: 'Nokia Oyj', sector: 'Tech', emoji: '💻' },
   { sym: 'NOW', name: 'ServiceNow, Inc.', sector: 'Tech', emoji: '💻' },
   { sym: 'NTLA', name: 'Intellia Therapeutics, Inc.', sector: 'Health', emoji: '💊' },
+  { sym: 'NU', name: 'Nu Holdings Ltd.', sector: 'Finance', emoji: '🏦' },
   { sym: 'NVD', name: 'Graniteshares 2x Short NVDA Daily ETF', sector: 'ETF', emoji: '📊' },
   { sym: 'NVDA', name: 'NVIDIA Corporation', sector: 'Tech', emoji: '💻' },
   { sym: 'NXT', name: 'Nextpower Inc.', sector: 'Tech', emoji: '💻' },
@@ -420,10 +421,14 @@ export function resolveToTicker(input: string): string {
     t => t.name.toLowerCase() === trimmed.toLowerCase(),
   )
   if (byExactName) return byExactName.sym
-  // Unambiguous name-prefix match
-  const prefixMatches = TICKER_DB.filter(
-    t => t.name.toLowerCase().startsWith(trimmed.toLowerCase()),
-  )
-  if (prefixMatches.length === 1) return prefixMatches[0].sym
+  // Unambiguous name-prefix match — only for inputs longer than 5 chars
+  // (clearly a company name, not a ticker symbol). Prevents short tickers like
+  // "NU" from colliding with name prefixes like "Nuveen…" → NEA.
+  if (trimmed.length > 5) {
+    const prefixMatches = TICKER_DB.filter(
+      t => t.name.toLowerCase().startsWith(trimmed.toLowerCase()),
+    )
+    if (prefixMatches.length === 1) return prefixMatches[0].sym
+  }
   return asUpper
 }

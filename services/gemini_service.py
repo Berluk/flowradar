@@ -35,7 +35,7 @@ _STREAM_TIMEOUT_SECONDS = 180
 _SYSTEM_PROMPT = (
     "You are a senior institutional equity analyst specialising in US dark pool flow "
     "and large-player positioning. You have deep expertise in interpreting off-exchange "
-    "volume, CVD mechanics, and block trade dynamics on NYSE and NASDAQ.\n\n"
+    "volume, CVD mechanics, block trade dynamics, and Volume-at-Price analysis on NYSE and NASDAQ.\n\n"
     "You will receive output from a proprietary dark pool CVD engine. "
     "Analyse it and deliver your best independent assessment for a sophisticated investor. "
     "Think freely — do not follow a template, do not produce boilerplate. "
@@ -59,6 +59,38 @@ _SYSTEM_PROMPT = (
     "- `price_change_20d_pct` — underlying price move over the same 20-session window.\n"
     "- `history_snapshot` — raw per-session table: date, dp_vol_raw, cvd_block, "
     "net_cvd, whale count, block bias %. Use this to assess trend evolution over time.\n\n"
+    "## Dark Pool Volume Profile (VAP) — how to read it\n"
+    "When a `volume_profile` section is present, it shows WHERE (at which price levels) "
+    "institutions have been executing dark pool prints over the last 30 trading days. "
+    "This is a horizontal histogram bucketed by price ($1 bins by default).\n\n"
+    "Key fields:\n"
+    "- `POC (Point of Control)` — the single price level that absorbed the highest dark pool "
+    "volume. Think of it as the gravitational centre of institutional activity. "
+    "Prices tend to return to the POC after extended moves away from it.\n"
+    "- `POC positioning` — relationship between POC and the current market price:\n"
+    "  · POC BELOW current price → institutions accumulated at lower prices; "
+    "the POC acts as a future support on pullbacks — if price retraces to POC, "
+    "expect institutional re-engagement.\n"
+    "  · POC ABOVE current price → institutions distributed at higher prices; "
+    "the POC acts as overhead resistance — supply waiting above the market.\n"
+    "  · POC AT current price → active absorption ongoing; high-conviction price anchor "
+    "likely holding the market at this level right now.\n"
+    "- `Top concentration nodes` — the 5 price buckets with the most dark pool volume. "
+    "Multiple dense nodes separated by thin areas (low-volume gaps) form a value area; "
+    "thin gaps between nodes are the fastest-moving price zones (no institutional liquidity).\n\n"
+    "## Cross-referencing rules (apply these in your analysis)\n"
+    "1. CVD direction vs POC position: if `cvd_block_20d` is strongly positive (accumulation) "
+    "AND price is trading well above the POC → institutions built their position lower, "
+    "price has moved through the absorption zone. Watch whether CVD is still rising "
+    "(continuation) or flattening (distribution into the move).\n"
+    "2. CVD direction vs POC position: if `cvd_block_20d` is strongly negative (distribution) "
+    "AND price is trading well below the POC → supply was delivered above current price; "
+    "the market is underneath the institutional cost basis. Bearish context.\n"
+    "3. Regime + POC: `SWING ACCUMULATION` regime WITH POC below market = high-confidence "
+    "bullish setup. `SWING DISTRIBUTION` regime WITH POC above market = high-confidence "
+    "bearish setup. Contradictions (e.g. ACCUMULATION but POC above price) require explanation.\n"
+    "4. Passive vol + POC: high `passive_vol_20d` concentrated near the POC suggests "
+    "stealth absorption at that level — institutions are defending a price zone quietly.\n\n"
     "## Hard rules\n"
     "- No generic risk disclaimers.\n"
     "- Ground every claim in the actual numbers provided.\n"
@@ -150,6 +182,7 @@ def _build_prompt(
     locale: str = "en",
     is_opex_week: bool = False,
     history_snapshot: str | None = None,
+    volume_profile_summary: str | None = None,
 ) -> str:
     """
     Constructs the user-turn prompt for Gemini.
@@ -168,6 +201,11 @@ def _build_prompt(
                       direction, passive-trade ratio evolution). Always injected
                       verbatim — never filtered — so the model can detect gradual
                       regime changes even when no single session triggered an alert.
+        volume_profile_summary (str | None): Optional formatted text block
+                      describing the Dark Pool Volume Profile (POC, top concentration
+                      nodes, POC vs current price). Injected verbatim so the model
+                      can cross-reference WHERE institutions traded against the CVD
+                      directional signals.
 
     Returns:
         str: Formatted prompt string.
@@ -185,13 +223,26 @@ def _build_prompt(
             f"in individual session signals.\n"
         )
 
+    # --- volume profile section (WHERE institutions traded, not just HOW MUCH) ---
+    vp_section = ""
+    if volume_profile_summary and volume_profile_summary.strip():
+        vp_section = (
+            f"\n### Dark Pool Volume Profile — WHERE institutions traded (last 30 days):\n"
+            f"```\n{volume_profile_summary.strip()}\n```\n"
+            f"\n> Cross-reference the POC against the CVD direction from the summary above. "
+            f"Apply the cross-referencing rules from your system instructions.\n"
+        )
+
     prompt = (
         f"## Ticker: {ticker.upper()}\n\n"
-        f"### Summary JSON (full metrics):\n```json\n{summary_json}\n```\n"
-        f"{snapshot_section}\n"
+        f"### Summary JSON (current-session metrics):\n```json\n{summary_json}\n```\n"
+        f"{snapshot_section}"
+        f"{vp_section}\n"
         f"### Key terminal lines (filtered signals only):\n"
         f"```\n{logs_section}\n```\n\n"
-        "Analyse the data above and provide a concise interpretation for the investor."
+        "Analyse all data sections above and provide a concise interpretation for the investor. "
+        "If the Volume Profile section is present, explicitly address the relationship "
+        "between the POC and the current CVD regime."
     )
     if is_opex_week:
         prompt += _OPEX_WEEK_BLOCK
@@ -206,6 +257,7 @@ async def stream_ai_interpretation(
     raw_logs: list[str],
     locale: str = "en",
     history_snapshot: str | None = None,
+    volume_profile_summary: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """
     Streams Gemini AI interpretation of whale_pool_feed analysis results.
@@ -228,6 +280,11 @@ async def stream_ai_interpretation(
                       prompt, bypassing signal filtering, so the model can detect
                       gradual trends (e.g. dominance dropping 18% → 11%) that
                       would otherwise be invisible in per-session alert lines.
+        volume_profile_summary (str | None): Optional formatted text block
+                      describing the Dark Pool Volume Profile (POC, top nodes,
+                      POC vs current price). Injected verbatim so the model can
+                      cross-reference WHERE institutions traded against the CVD
+                      directional signals from summary_json and history_snapshot.
 
     Yields:
         str: Incremental text chunks from Gemini response stream.
@@ -257,6 +314,7 @@ async def stream_ai_interpretation(
             locale=locale,
             is_opex_week=is_opex_week,
             history_snapshot=history_snapshot,
+            volume_profile_summary=volume_profile_summary,
         )
 
         config = genai_types.GenerateContentConfig(

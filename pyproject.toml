@@ -36,6 +36,8 @@ dependencies = [
     "django-environ>=0.11",
     "whitenoise>=6.7",
     "exchange-calendars>=4.13.2",
+    "pypdf>=6.9.2",
+    "reportlab>=4.4.10",
 ]
 
 [dependency-groups]

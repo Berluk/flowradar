@@ -3,10 +3,15 @@
  * AiPanel.vue — Manual-trigger AI interpretation panel powered by Gemini 3.1 Pro.
  *
  * Props:
- *   ticker      — Stock ticker symbol
- *   summaryJson — Full JSON string from whale_pool_feed analysis
- *   rawLogs     — Complete terminal log lines (filtered server-side)
- *   runId       — Optional DB run_id to persist the interpretation
+ *   ticker         — Stock ticker symbol
+ *   summaryJson    — Full JSON string from whale_pool_feed analysis
+ *   rawLogs        — Complete terminal log lines (filtered server-side)
+ *   runId          — Optional DB run_id to persist the interpretation
+ *   volumeProfile  — Optional Dark Pool Volume Profile payload
+ *                    (from /api/market/volume-profile/<ticker>).
+ *                    When present, the POC and top concentration nodes are
+ *                    injected into the Gemini prompt so it can cross-reference
+ *                    WHERE institutions traded against the CVD signals.
  *
  * localStorage cache:
  *   Keyed by `ticker_runId`. When a new runId is received (new analysis done),
@@ -24,6 +29,26 @@ import { useAnalysisStore } from '../stores/analysisStore'
 
 const { t, locale } = useI18n()
 
+// ── Volume Profile types ──────────────────────────────────────────────────────
+interface VolumeProfileBar {
+  price: number
+  dp_size: number
+  dp_premium: number
+  dp_prints: number
+  is_poc: boolean
+}
+
+export interface VolumeProfilePayload {
+  ticker: string
+  days: number
+  bucket: number
+  total_dp_size: number
+  poc_price: number
+  date_range: { from_date: string; to_date: string }
+  bars: VolumeProfileBar[]
+}
+
+// ── Props ─────────────────────────────────────────────────────────────────────
 const props = defineProps<{
   ticker: string
   summaryJson: string | null
@@ -37,6 +62,11 @@ const props = defineProps<{
    *  detect gradual trend shifts (e.g. declining dominance, CVD drift) that
    *  would be invisible in individual session alert lines. */
   historySnapshot?: string | null
+  /** Dark Pool Volume Profile payload from /api/market/volume-profile/<ticker>.
+   *  When present, POC and top concentration nodes are formatted and injected
+   *  into the Gemini prompt so the model can cross-reference WHERE institutions
+   *  traded against the CVD directional signals. */
+  volumeProfile?: VolumeProfilePayload | null
 }>()
 
 const store = useAnalysisStore()
@@ -193,6 +223,7 @@ async function runAnalysis() {
         raw_logs: props.rawLogs,
         locale: aiLocale.value,
         history_snapshot: props.historySnapshot ?? null,
+        volume_profile: props.volumeProfile ?? null,
       }),
     })
 

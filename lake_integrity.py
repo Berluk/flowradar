@@ -66,7 +66,8 @@ def run_integrity_checks(verbose: bool = True) -> tuple[bool, str]:
 
     pytest_args = [
         *_SUITES,
-        "-m", "integration",
+        "-m",
+        "integration",
         "--tb=short",
         "--no-header",
         "-q",
@@ -102,9 +103,8 @@ def run_integrity_checks(verbose: bool = True) -> tuple[bool, str]:
         print("❌ [Lake Integrity] SOME checks FAILED — see details above.")
         print("")
         print("   Common fixes:")
-        print("   • Missing CSV dates    → make build")
-        print("   • Legacy lake outdated → make buildall")
-        print("   • Schema mismatch      → make build  (rebuilds from scratch)")
+        print("   • Missing CSV dates → make build")
+        print("   • Schema mismatch    → make build  (rebuilds from scratch)")
     print("=" * 60 + "\n")
 
     return passed, output
@@ -130,14 +130,17 @@ def run_integrity_checks_silent() -> tuple[bool, list[str]]:
     old_cwd = os.getcwd()
     try:
         os.chdir(REPO_ROOT)
-        exit_code = pytest.main([
-            *_SUITES,
-            "-m", "integration",
-            "--tb=line",    # minimal output
-            "--no-header",
-            "-q",
-            f"--rootdir={REPO_ROOT}",
-        ])
+        exit_code = pytest.main(
+            [
+                *_SUITES,
+                "-m",
+                "integration",
+                "--tb=line",  # minimal output
+                "--no-header",
+                "-q",
+                f"--rootdir={REPO_ROOT}",
+            ]
+        )
     finally:
         sys.stdout = old_stdout
         sys.stderr = old_stderr
@@ -164,4 +167,3 @@ def run_integrity_checks_silent() -> tuple[bool, list[str]]:
 if __name__ == "__main__":
     success, _ = run_integrity_checks(verbose=True)
     sys.exit(0 if success else 1)
-

@@ -58,4 +58,3 @@ export function useSSE(
 
   return { start, stop, isRunning }
 }
-

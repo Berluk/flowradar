@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
  * HeroHeader.vue — Animated hero with CSS wave + gradient title pulse.
- * Used at the top of MainView and LegacyView.
+ * Used at the top of MainView.
  */
 import { useI18n } from 'vue-i18n'
 
 defineProps<{
-  mode: 'main' | 'legacy'
   ticker?: string
   running?: boolean
 }>()
@@ -16,14 +15,13 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
 </script>
 
 <template>
-  <div class="relative overflow-hidden rounded-2xl mb-2"
-       :class="mode === 'main' ? 'hero-main' : 'hero-legacy'">
+  <div class="relative overflow-hidden rounded-2xl mb-2 hero-main">
 
     <!-- Animated wave background -->
     <div class="absolute inset-0 pointer-events-none">
-      <div class="wave wave-1" :class="mode === 'main' ? 'wave-cyan' : 'wave-purple'"></div>
-      <div class="wave wave-2" :class="mode === 'main' ? 'wave-cyan' : 'wave-purple'"></div>
-      <div class="wave wave-3" :class="mode === 'main' ? 'wave-cyan' : 'wave-purple'"></div>
+      <div class="wave wave-1 wave-cyan"></div>
+      <div class="wave wave-2 wave-cyan"></div>
+      <div class="wave wave-3 wave-cyan"></div>
     </div>
 
     <!-- Scan line effect -->
@@ -32,30 +30,22 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
     <div class="relative px-6 py-5 flex items-center justify-between gap-4">
       <div>
         <!-- Gradient animated title -->
-        <h1
-          class="text-2xl font-bold tracking-tight"
-          :class="mode === 'main' ? 'gradient-title-cyan' : 'gradient-title-purple'"
-        >
-          <span v-if="mode === 'main'">🐋 {{ t('Whale Pool — Main', 'Whale Pool — Main') }}</span>
-          <span v-else>⚗️ {{ t('Whale Pool — Legacy', 'Whale Pool — Legacy') }}</span>
+        <h1 class="text-2xl font-bold tracking-tight gradient-title-cyan">
+          🐋 {{ t('Whale Pool — Main', 'Whale Pool — Main') }}
         </h1>
 
-        <p class="text-sm mt-1" :class="mode === 'main' ? 'text-cyan-700' : 'text-purple-700'">
-          <span v-if="mode === 'main'">{{ t('Dual-stream · Tiered CVD · Block VWAP Direction', 'Dual-stream · Tiered CVD · Kierunek VWAP bloków') }}</span>
-          <span v-else>{{ t('Weighted CVD v1 · Classic Lee-Ready · Archive', 'Ważone CVD v1 · Klasyczny Lee-Ready · Archiwum') }}</span>
+        <p class="text-sm mt-1 text-cyan-700">
+          {{ t('Dual-stream · Tiered CVD · Block VWAP Direction', 'Dual-stream · Tiered CVD · Kierunek VWAP bloków') }}
         </p>
       </div>
 
       <!-- Live analysis indicator -->
-      <div v-if="running" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/30 border"
-           :class="mode === 'main' ? 'border-accent-cyan/20' : 'border-purple-500/20'">
+      <div v-if="running" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/30 border border-accent-cyan/20">
         <span class="relative flex h-2 w-2">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                :class="mode === 'main' ? 'bg-accent-cyan' : 'bg-purple-400'"></span>
-          <span class="relative inline-flex rounded-full h-2 w-2"
-                :class="mode === 'main' ? 'bg-accent-cyan' : 'bg-purple-400'"></span>
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-accent-cyan"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-accent-cyan"></span>
         </span>
-        <span class="text-xs font-mono" :class="mode === 'main' ? 'text-accent-cyan' : 'text-purple-400'">
+        <span class="text-xs font-mono text-accent-cyan">
           {{ ticker ? `${ticker} — ` : '' }}{{ t('Analyzing…', 'Analizowanie…') }}
         </span>
       </div>
@@ -67,10 +57,6 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
 .hero-main {
   background: linear-gradient(135deg, rgba(0,255,204,0.04) 0%, rgba(10,14,26,0) 60%);
   border: 1px solid rgba(0,255,204,0.08);
-}
-.hero-legacy {
-  background: linear-gradient(135deg, rgba(139,92,246,0.05) 0%, rgba(10,14,26,0) 60%);
-  border: 1px solid rgba(139,92,246,0.08);
 }
 
 /* Gradient animated title */
@@ -127,4 +113,3 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
   );
 }
 </style>
-

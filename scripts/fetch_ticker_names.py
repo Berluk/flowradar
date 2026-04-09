@@ -3,6 +3,7 @@ fetch_ticker_names.py
 Fetches longName + sector from yfinance for top N tickers from the lake.
 Saves result to scripts/ticker_meta.json for later use in the frontend.
 """
+
 from __future__ import annotations
 
 import json
@@ -14,52 +15,73 @@ import polars as pl
 import yfinance as yf
 
 # ── Config ─────────────────────────────────────────────────────────────────────
-LAKE_FILES = ["whale_pool_lake.parquet", "whale_pool_lake_legacy.parquet"]
+LAKE_FILES = ["whale_pool_lake.parquet"]
 TOP_N = 350
-MAX_WORKERS = 8          # parallel yfinance calls
+MAX_WORKERS = 8  # parallel yfinance calls
 OUTPUT_PATH = Path("scripts/ticker_meta.json")
 
 # Tickers that MUST be included regardless of lake frequency
 MUST_INCLUDE = [
-    "NVDA", "AAPL", "MSFT", "TSLA", "SPY", "QQQ", "META", "AMZN",
-    "GOOGL", "AMD", "PLTR", "COIN", "SMCI", "MSTR", "NOW", "GS",
-    "JPM", "BAC", "NFLX", "CRM", "UBER", "SHOP", "SQ", "RBLX",
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "TSLA",
+    "SPY",
+    "QQQ",
+    "META",
+    "AMZN",
+    "GOOGL",
+    "AMD",
+    "PLTR",
+    "COIN",
+    "SMCI",
+    "MSTR",
+    "NOW",
+    "GS",
+    "JPM",
+    "BAC",
+    "NFLX",
+    "CRM",
+    "UBER",
+    "SHOP",
+    "SQ",
+    "RBLX",
 ]
 
 SECTOR_EMOJI: dict[str, str] = {
-    "Technology":             "💻",
+    "Technology": "💻",
     "Communication Services": "📡",
-    "Consumer Cyclical":      "🛍",
-    "Consumer Defensive":     "🛒",
-    "Healthcare":             "💊",
-    "Financial Services":     "🏦",
-    "Industrials":            "🏭",
-    "Basic Materials":        "⛏",
-    "Energy":                 "⚡",
-    "Real Estate":            "🏠",
-    "Utilities":              "🔌",
-    "ETF":                    "📊",
-    "Index":                  "📈",
-    "Crypto":                 "🪙",
-    "Unknown":                "⭐",
+    "Consumer Cyclical": "🛍",
+    "Consumer Defensive": "🛒",
+    "Healthcare": "💊",
+    "Financial Services": "🏦",
+    "Industrials": "🏭",
+    "Basic Materials": "⛏",
+    "Energy": "⚡",
+    "Real Estate": "🏠",
+    "Utilities": "🔌",
+    "ETF": "📊",
+    "Index": "📈",
+    "Crypto": "🪙",
+    "Unknown": "⭐",
 }
 
 SECTOR_SHORT: dict[str, str] = {
-    "Technology":             "Tech",
+    "Technology": "Tech",
     "Communication Services": "Media",
-    "Consumer Cyclical":      "Consumer",
-    "Consumer Defensive":     "Staples",
-    "Healthcare":             "Health",
-    "Financial Services":     "Finance",
-    "Industrials":            "Industrial",
-    "Basic Materials":        "Materials",
-    "Energy":                 "Energy",
-    "Real Estate":            "REIT",
-    "Utilities":              "Utilities",
-    "ETF":                    "ETF",
-    "Index":                  "Index",
-    "Crypto":                 "Crypto",
-    "Unknown":                "Custom",
+    "Consumer Cyclical": "Consumer",
+    "Consumer Defensive": "Staples",
+    "Healthcare": "Health",
+    "Financial Services": "Finance",
+    "Industrials": "Industrial",
+    "Basic Materials": "Materials",
+    "Energy": "Energy",
+    "Real Estate": "REIT",
+    "Utilities": "Utilities",
+    "ETF": "ETF",
+    "Index": "Index",
+    "Crypto": "Crypto",
+    "Unknown": "Custom",
 }
 
 
@@ -162,4 +184,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

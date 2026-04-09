@@ -50,9 +50,18 @@ from typing import Any
 _QUAD_WITCHING_MONTHS: frozenset[int] = frozenset({3, 6, 9, 12})
 
 _MONTH_NAMES: dict[int, str] = {
-    1: "January", 2: "February", 3: "March", 4: "April",
-    5: "May", 6: "June", 7: "July", 8: "August",
-    9: "September", 10: "October", 11: "November", 12: "December",
+    1: "January",
+    2: "February",
+    3: "March",
+    4: "April",
+    5: "May",
+    6: "June",
+    7: "July",
+    8: "August",
+    9: "September",
+    10: "October",
+    11: "November",
+    12: "December",
 }
 
 
@@ -187,8 +196,7 @@ def get_opex_context(scan_date: str) -> dict[str, Any]:
         ref = date.fromisoformat(scan_date)
     except ValueError as exc:
         raise ValueError(
-            f"Cannot parse scan_date {scan_date!r}. "
-            "Expected ISO format YYYY-MM-DD."
+            f"Cannot parse scan_date {scan_date!r}. Expected ISO format YYYY-MM-DD."
         ) from exc
 
     # ── Next monthly OpEx (3rd Friday of current or next month) ──────────
@@ -232,7 +240,7 @@ def get_opex_context(scan_date: str) -> dict[str, Any]:
     if is_quad_witching_near or is_quarterly_opex:
         # Find the relevant Quad Witching opex date for the note
         _qw_opex = monthly_opex
-        if not (_qw_opex.month in _QUAD_WITCHING_MONTHS):
+        if _qw_opex.month not in _QUAD_WITCHING_MONTHS:
             ny2, nm2 = _advance_one_month(_qw_opex.year, _qw_opex.month)
             _next_opex = _third_friday(ny2, nm2)
             if (_next_opex - ref).days <= _PREMIUM_SELLING_WINDOW:
@@ -247,16 +255,16 @@ def get_opex_context(scan_date: str) -> dict[str, Any]:
         )
 
     return {
-        "next_monthly_opex_date":  monthly_opex.isoformat(),
-        "next_weekly_opex_date":   weekly_opex.isoformat(),
-        "days_to_monthly_opex":    days_to_monthly,
-        "days_to_weekly_opex":     days_to_weekly,
-        "is_opex_week":            is_opex_week,
-        "is_current_week_opex":    is_opex_week,   # primary flag for 30-45 DTE context
-        "is_near_monthly_opex":    is_near_monthly_opex,
-        "is_quarterly_opex":       is_quarterly_opex,
-        "is_quad_witching_near":   is_quad_witching_near,
-        "quarterly_note":          quarterly_note,
+        "next_monthly_opex_date": monthly_opex.isoformat(),
+        "next_weekly_opex_date": weekly_opex.isoformat(),
+        "days_to_monthly_opex": days_to_monthly,
+        "days_to_weekly_opex": days_to_weekly,
+        "is_opex_week": is_opex_week,
+        "is_current_week_opex": is_opex_week,  # primary flag for 30-45 DTE context
+        "is_near_monthly_opex": is_near_monthly_opex,
+        "is_quarterly_opex": is_quarterly_opex,
+        "is_quad_witching_near": is_quad_witching_near,
+        "quarterly_note": quarterly_note,
     }
 
 
@@ -268,12 +276,12 @@ if __name__ == "__main__":
     import sys
 
     test_dates = [
-        "2026-03-16",   # Mon before March OpEx (3rd Fri = 2026-03-20)
-        "2026-03-19",   # Thu — 1 day before March OpEx
-        "2026-03-20",   # OpEx Friday itself
-        "2026-03-23",   # Week after March OpEx → next monthly = April
-        "2026-06-17",   # June Quad Witching — day before
-        "2026-07-01",   # Non-OpEx week, non-quarterly
+        "2026-03-16",  # Mon before March OpEx (3rd Fri = 2026-03-20)
+        "2026-03-19",  # Thu — 1 day before March OpEx
+        "2026-03-20",  # OpEx Friday itself
+        "2026-03-23",  # Week after March OpEx → next monthly = April
+        "2026-06-17",  # June Quad Witching — day before
+        "2026-07-01",  # Non-OpEx week, non-quarterly
     ]
 
     if len(sys.argv) > 1:
@@ -287,10 +295,14 @@ if __name__ == "__main__":
     for d in test_dates:
         ctx = get_opex_context(d)
         print(f"  scan_date              : {d}")
-        print(f"  next_monthly_opex      : {ctx['next_monthly_opex_date']}  "
-              f"({ctx['days_to_monthly_opex']}d away)")
-        print(f"  next_weekly_opex       : {ctx['next_weekly_opex_date']}  "
-              f"({ctx['days_to_weekly_opex']}d away)")
+        print(
+            f"  next_monthly_opex      : {ctx['next_monthly_opex_date']}  "
+            f"({ctx['days_to_monthly_opex']}d away)"
+        )
+        print(
+            f"  next_weekly_opex       : {ctx['next_weekly_opex_date']}  "
+            f"({ctx['days_to_weekly_opex']}d away)"
+        )
         print(f"  is_current_week_opex   : {ctx['is_current_week_opex']}")
         print(f"  is_near_monthly        : {ctx['is_near_monthly_opex']}")
         print(f"  is_quarterly           : {ctx['is_quarterly_opex']}")
@@ -298,4 +310,3 @@ if __name__ == "__main__":
         if ctx["quarterly_note"]:
             print(f"  quarterly_note         : {ctx['quarterly_note'][:80]}…")
         print()
-

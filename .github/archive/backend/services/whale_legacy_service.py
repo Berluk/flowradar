@@ -1,0 +1,174 @@
+"""
+whale_legacy_service.py — Service wrapper for whale_pool_feed_legacy.py.
+
+Same streaming approach as whale_main_service — captures stdout into an
+asyncio.Queue for real-time SSE delivery to the frontend.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import glob
+import io
+import os
+from collections.abc import AsyncGenerator
+from contextlib import redirect_stdout
+
+import anyio
+
+
+def _patch_matplotlib() -> None:
+    """Force headless matplotlib backend before any pyplot import."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    plt.show = lambda: None  # type: ignore[assignment]
+
+
+_patch_matplotlib()
+
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+import whale_pool_feed_legacy as _legacy
+
+_SENTINEL = object()
+
+
+class _LiveStringIO(io.StringIO):
+    """StringIO that pushes each line to asyncio.Queue immediately."""
+
+    def __init__(self, queue: asyncio.Queue, loop: asyncio.AbstractEventLoop) -> None:
+        super().__init__()
+        self._queue = queue
+        self._loop = loop
+        self._buf = ""
+
+    def write(self, s: str) -> int:
+        self._buf += s
+        while "\n" in self._buf:
+            line, self._buf = self._buf.split("\n", 1)
+            self._loop.call_soon_threadsafe(self._queue.put_nowait, line)
+        return len(s)
+
+    def flush_remaining(self) -> None:
+        if self._buf.strip():
+            self._loop.call_soon_threadsafe(self._queue.put_nowait, self._buf)
+            self._buf = ""
+
+
+async def run_analysis_stream(
+    ticker: str,
+    min_dom: float = 15.0,
+) -> AsyncGenerator[str, None]:
+    """
+    Runs legacy analyze_quantamental_flow() in a thread, streaming stdout via SSE.
+
+    Args:
+        ticker (str): Stock ticker symbol.
+        min_dom (float): Minimum DP dominance threshold.
+
+    Yields:
+        str: Lines of stdout output.
+    """
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def _run() -> None:
+        live = _LiveStringIO(queue, loop)
+        try:
+            with redirect_stdout(live):
+                _legacy.analyze_quantamental_flow(ticker.upper(), min_dom=min_dom)
+        except Exception as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
+        finally:
+            live.flush_remaining()
+            loop.call_soon_threadsafe(queue.put_nowait, _SENTINEL)
+
+    task = asyncio.ensure_future(anyio.to_thread.run_sync(_run))
+
+    item: object = None
+    while True:
+        try:
+            item = await asyncio.wait_for(queue.get(), timeout=120.0)
+        except TimeoutError:
+            yield "⚠️  Analysis timeout (120s) — check server logs"
+            break
+        if item is _SENTINEL:
+            break
+        yield str(item)
+
+    await task
+
+
+async def run_lake_update_stream(csv_path: str) -> AsyncGenerator[str, None]:
+    """
+    Runs legacy update_data_lake() in a thread, streaming stdout via SSE.
+
+    Args:
+        csv_path (str): Absolute path to the uploaded CSV file.
+
+    Yields:
+        str: Lines of stdout output.
+    """
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+
+    def _run() -> None:
+        live = _LiveStringIO(queue, loop)
+        try:
+            with redirect_stdout(live):
+                _legacy.update_data_lake(csv_path)
+        except Exception as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
+        finally:
+            live.flush_remaining()
+            loop.call_soon_threadsafe(queue.put_nowait, _SENTINEL)
+
+    task = asyncio.ensure_future(anyio.to_thread.run_sync(_run))
+
+    item: object = None
+    while True:
+        try:
+            item = await asyncio.wait_for(queue.get(), timeout=120.0)
+        except TimeoutError:
+            yield "⚠️  Lake update timeout (120s)"
+            break
+        if item is _SENTINEL:
+            break
+        yield str(item)
+
+    await task
+
+
+def get_latest_chart(ticker: str) -> str | None:
+    """
+    Returns path of the most recent legacy chart PNG for a ticker.
+
+    Args:
+        ticker (str): Stock ticker symbol.
+
+    Returns:
+        str | None: Relative path from repo root, or None.
+    """
+    pattern = os.path.join(
+        _REPO_ROOT, "charts_whale_legacy", f"{ticker.upper()}_WHALE_CVD_legacy_*.png"
+    )
+    files = sorted(glob.glob(pattern), reverse=True)
+    if files:
+        return os.path.relpath(files[0], start=_REPO_ROOT)
+    return None
+
+
+def get_lake_session_count() -> int:
+    """Returns number of unique daily sessions in the legacy whale lake."""
+    import polars as pl
+
+    lake_path = os.path.join(_REPO_ROOT, "whale_pool_lake_legacy.parquet")
+    if not os.path.exists(lake_path):
+        return 0
+    try:
+        return len(pl.scan_parquet(lake_path).collect())
+    except Exception:
+        return 0

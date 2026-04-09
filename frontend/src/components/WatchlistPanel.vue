@@ -285,4 +285,3 @@ function runTicker(sym: string) {
     </div>
   </div>
 </template>
-

@@ -1,11 +1,11 @@
-PYTHON = python3
+PYTHON = .venv/bin/python
 CLEANUP_SCRIPT = cleanup_charts.py
 WHALE_SCRIPT  = whale_pool_feed.py
 WHALE_LEGACY  = whale_pool_feed_legacy.py
 WHALE_BETA    = whale_pool_feed_beta.py
 BULK_SCRIPT   = bulk_udpate_db_data.py
 
-.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration verify-lake
+.PHONY: help feed scan build buildall buildbeta beta_feed beta_scan clean legacy_feed legacy_scan test test-main test-legacy test-integration check-after-upload verify-lake install install-dev lint format format-check django django-check django-migrate django-migrations django-admin-superuser migrate-data migrate-data-apply migrate
 
 help:
 	@echo "🛠️  FlowRadar Dark Pool Toolset"
@@ -29,10 +29,14 @@ help:
 	@echo ""
 	@echo "── TOOLS ─────────────────────────────────────────────────────────────"
 	@echo "  make clean                        -> Remove old charts (keeps last 2 per ticker)"
+	@echo "  make lint                         -> ruff check (linter, no auto-fix)"
+	@echo "  make format                       -> ruff format + ruff check --fix (auto-fix)"
+	@echo "  make format-check                 -> CI dry-run: check formatting without writing"
 	@echo "  make test                         -> All unit tests (main + legacy)"
 	@echo "  make test-main                    -> Tests for main script (whale_pool_feed.py)"
 	@echo "  make test-legacy                  -> Legacy tests (whale_pool_feed_legacy.py)"
 	@echo "  make test-integration             -> Lake integrity tests (CSV completeness vs lake)"
+	@echo "  make check-after-upload           -> Post-upload readiness: Whale lakes + OI Swing sync"
 	@echo "  make verify-lake                  -> Full lake verification (all integration tests)"
 	@echo ""
 	@echo "Examples:"
@@ -97,6 +101,12 @@ test-legacy:
 test-integration:
 	$(PYTHON) -m pytest tests/integration/ -m integration -v --tb=short
 
+check-after-upload:
+	@echo "🔍 Post-upload readiness check (Whale lakes + OI Swing feed)..."
+	@echo "   Running all integration tests — completeness, calendar, data quality, swing sync"
+	@echo ""
+	$(PYTHON) -m pytest tests/integration/ -m integration -v --tb=short
+
 verify-lake:
 	@echo "🔬 Running Data Lake integrity checks..."
 	$(PYTHON) lake_integrity.py
@@ -105,6 +115,17 @@ verify-lake:
 
 clean:
 	$(PYTHON) $(CLEANUP_SCRIPT)
+
+lint:
+	uv run ruff check .
+
+format:
+	uv run ruff format .
+	uv run ruff check --fix .
+
+format-check:
+	uv run ruff format --check .
+	uv run ruff check .
 
 # ── FULLSTACK (Backend + Frontend) ────────────────────────────────────────────
 
@@ -121,7 +142,51 @@ logs-frontend:
 	tail -f /tmp/whalepool_frontend.log
 
 backend:
-	source env/bin/activate && python -m uvicorn backend.main:app --reload --port 8000
+	DJANGO_SETTINGS_MODULE=flowradar.settings.development \
+	uv run python -m uvicorn flowradar.asgi:application --reload --port 8000
+
+logs-django:
+	tail -f /tmp/whalepool_backend.log
+
+# ── DJANGO (migration target) ──────────────────────────────────────────────────
+
+.PHONY: django django-check django-migrate django-migrations django-admin-superuser migrate-data
+
+django:
+	$(PYTHON) manage.py runserver 8000
+
+django-check:
+	$(PYTHON) manage.py check
+
+django-migrate:
+	$(PYTHON) manage.py makemigrations
+	$(PYTHON) manage.py migrate
+
+django-migrations:
+	$(PYTHON) manage.py makemigrations
+
+migrate:
+	$(PYTHON) manage.py migrate
+
+django-admin-superuser:
+	$(PYTHON) manage.py createsuperuser
+
+migrate-data:
+	@echo "🗄️  Migrating SQLite → PostgreSQL (dry-run)..."
+	$(PYTHON) scripts/migrate_sqlite_to_pg.py
+	@echo ""
+	@echo "   Run: make migrate-data-apply  to apply"
+
+migrate-data-apply:
+	$(PYTHON) scripts/migrate_sqlite_to_pg.py --apply
+
+
+
+install:
+	uv sync
+
+install-dev:
+	uv sync --dev
 
 frontend:
 	cd frontend && npm run dev
@@ -136,4 +201,3 @@ dev:
 	@echo "▶ Logs:"
 	@echo "   make logs-backend"
 	@echo "   make logs-frontend"
-

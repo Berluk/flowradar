@@ -6,4 +6,3 @@ echo "Log zapisywany do: /tmp/stream_test.log"
 sleep 35
 echo "=== Wynik testu ==="
 cat /tmp/stream_test.log 2>/dev/null || echo "brak logu"
-

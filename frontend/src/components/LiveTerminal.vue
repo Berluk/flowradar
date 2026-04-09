@@ -220,4 +220,3 @@ function colorize(line: string): string {
     </div>
   </div>
 </template>
-

@@ -2,12 +2,12 @@
 import { onMounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAnalysisStore, type RunRecord } from '../stores/analysisStore'
-import { History, Trash2, BarChart2, RefreshCw, Search, Filter, CheckCircle, Activity, FlaskConical } from 'lucide-vue-next'
+import { History, Trash2, BarChart2, RefreshCw, Search, Filter, CheckCircle, Activity, TestTube2 } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const store = useAnalysisStore()
 
-const filterMode = ref<'all' | 'main' | 'legacy'>('all')
+const filterMode = ref<'all' | 'main' | 'beta'>('all')
 const filterTicker = ref('')
 const previewRun = ref<RunRecord | null>(null)
 const refreshDone = ref(false)
@@ -108,7 +108,7 @@ onMounted(refresh)
 
       <div class="flex rounded-lg overflow-hidden border border-border-muted">
         <button
-          v-for="m in ['all', 'main', 'legacy'] as const" :key="m"
+          v-for="m in ['all', 'main', 'beta'] as const" :key="m"
           class="px-4 py-1.5 text-xs font-medium transition-colors capitalize"
           :class="filterMode === m ? 'bg-surface-500 text-white' : 'text-gray-400 hover:text-white hover:bg-surface-600'"
           @click="filterMode = m; refresh()"
@@ -181,14 +181,14 @@ onMounted(refresh)
               <div class="flex items-start gap-3">
                 <div
                   class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold"
-                  :class="run.mode === 'main' ? 'bg-accent-cyan/10 text-accent-cyan' : 'bg-purple-500/10 text-purple-400'"
+                  :class="run.mode === 'main' ? 'bg-accent-cyan/10 text-accent-cyan' : 'bg-orange-500/10 text-orange-400'"
                 >
-                  <component :is="run.mode === 'main' ? Activity : FlaskConical" class="w-5 h-5" />
+                  <component :is="run.mode === 'main' ? Activity : TestTube2" class="w-5 h-5" />
                 </div>
                 <div>
                   <div class="flex items-center gap-2">
                     <span class="font-mono font-bold text-white text-lg leading-none">{{ run.ticker }}</span>
-                    <span :class="run.mode === 'main' ? 'badge-green' : 'badge-purple'" class="badge capitalize text-xs">{{ run.mode }}</span>
+                    <span :class="run.mode === 'main' ? 'badge-green' : 'badge-amber'" class="badge capitalize text-xs">{{ run.mode }}</span>
                     <span :class="{ 'badge-green': run.status === 'done', 'badge-red': run.status === 'error', 'badge-amber': run.status === 'pending' }" class="badge capitalize text-xs">{{ run.status }}</span>
                   </div>
                   <div class="flex items-center gap-3 mt-1">
@@ -255,7 +255,7 @@ onMounted(refresh)
             <tr v-for="run in filteredHistory" :key="run.id" class="border-b border-border-subtle hover:bg-surface-700/40 transition-colors">
               <td class="px-4 py-3 font-mono text-xs text-gray-400">#{{ run.id }} · {{ formatDate(run.run_at) }}</td>
               <td class="px-4 py-3"><span class="font-mono font-semibold text-white">{{ run.ticker }}</span></td>
-              <td class="px-4 py-3"><span :class="run.mode === 'main' ? 'badge-green' : 'badge-purple'" class="badge capitalize">{{ run.mode }}</span></td>
+              <td class="px-4 py-3"><span :class="run.mode === 'main' ? 'badge-green' : 'badge-amber'" class="badge capitalize">{{ run.mode }}</span></td>
               <td class="px-4 py-3 font-mono text-xs text-gray-400">{{ run.min_dom.toFixed(1) }}%</td>
               <td class="px-4 py-3"><span :class="regimeBadge(run.summary_json).cls">{{ regimeBadge(run.summary_json).text }}</span></td>
               <td class="px-4 py-3"><span :class="{ 'badge-green': run.status === 'done', 'badge-red': run.status === 'error', 'badge-amber': run.status === 'pending' }" class="badge capitalize">{{ run.status }}</span></td>
@@ -289,4 +289,3 @@ onMounted(refresh)
     </Teleport>
   </div>
 </template>
-

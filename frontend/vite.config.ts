@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // ── Django (all /api/* endpoints) — port 8000 ────────────────────────
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,

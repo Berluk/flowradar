@@ -13,6 +13,7 @@ Coverage:
                                    mock streaming chunks collected
                                    empty text chunks skipped
 """
+
 from __future__ import annotations
 
 import os
@@ -23,17 +24,17 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from backend.services.gemini_oi_service import (
+from services.gemini_oi_service import (
     _build_swing_prompt,
     _compress_setup,
     stream_batch_summary,
     stream_swing_interpretation,
 )
 
-
 # ---------------------------------------------------------------------------
 # Mock helpers
 # ---------------------------------------------------------------------------
+
 
 def _mock_client(chunks: list[str]) -> MagicMock:
     """
@@ -42,6 +43,7 @@ def _mock_client(chunks: list[str]) -> MagicMock:
 
     Mirrors the pattern in tests/test_gemini_service.py for consistency.
     """
+
     async def _fake_gen():
         for text in chunks:
             chunk = MagicMock()
@@ -91,8 +93,8 @@ def _full_setup(
 # 1. _build_swing_prompt
 # ===========================================================================
 
-class TestBuildSwingPrompt:
 
+class TestBuildSwingPrompt:
     def test_contains_ticker(self):
         assert "AAPL" in _build_swing_prompt(_full_setup("AAPL"))
 
@@ -132,13 +134,22 @@ class TestBuildSwingPrompt:
 # 2. _compress_setup
 # ===========================================================================
 
-class TestCompressSetup:
 
+class TestCompressSetup:
     EXPECTED_KEYS = {
-        "ticker", "option_type", "strike", "dte", "spike_tier",
-        "directional_bias", "ask_ratio", "prev_total_premium",
-        "near_earnings", "is_etf",
-        "confluence_status", "dp_bias_label", "dp_computed_net_cvd",
+        "ticker",
+        "option_type",
+        "strike",
+        "dte",
+        "spike_tier",
+        "directional_bias",
+        "ask_ratio",
+        "prev_total_premium",
+        "near_earnings",
+        "is_etf",
+        "confluence_status",
+        "dp_bias_label",
+        "dp_computed_net_cvd",
         "dp_whale_trades",
     }
 
@@ -174,8 +185,8 @@ class TestCompressSetup:
 # 3. stream_swing_interpretation
 # ===========================================================================
 
-class TestStreamSwingInterpretation:
 
+class TestStreamSwingInterpretation:
     @pytest.mark.asyncio
     async def test_raises_on_missing_api_key(self):
         env_backup = os.environ.pop("GEMINI_API_KEY", None)
@@ -190,9 +201,10 @@ class TestStreamSwingInterpretation:
     @pytest.mark.asyncio
     async def test_streams_all_non_empty_chunks(self):
         mock_client = _mock_client(["Setup: ", "CONVERGENT ", "signal confirmed."])
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
                 collected.append(chunk)
@@ -201,9 +213,10 @@ class TestStreamSwingInterpretation:
     @pytest.mark.asyncio
     async def test_empty_text_chunks_are_skipped(self):
         mock_client = _mock_client(["", "Valid chunk", "", "Another valid"])
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
                 collected.append(chunk)
@@ -212,16 +225,15 @@ class TestStreamSwingInterpretation:
     @pytest.mark.asyncio
     async def test_api_exception_wrapped_in_runtime_error(self):
         mock_aio_models = MagicMock()
-        mock_aio_models.generate_content_stream = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        mock_aio_models.generate_content_stream = AsyncMock(side_effect=Exception("network error"))
         mock_aio = MagicMock()
         mock_aio.models = mock_aio_models
         mock_client = MagicMock()
         mock_client.aio = mock_aio
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             with pytest.raises(RuntimeError, match="Gemini OI swing API call failed"):
                 async for _ in stream_swing_interpretation(_full_setup()):
                     pass
@@ -237,9 +249,10 @@ class TestStreamSwingInterpretation:
         mock_aio.models = mock_aio_models
         mock_client = MagicMock()
         mock_client.aio = mock_aio
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             with pytest.raises(RuntimeError, match="model quota exceeded"):
                 async for _ in stream_swing_interpretation(_full_setup()):
                     pass
@@ -268,11 +281,14 @@ class TestStreamSwingInterpretation:
             captured_prompts.append(prompt)
             return prompt
 
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client), \
-             patch("backend.services.gemini_oi_service._build_swing_prompt",
-                   side_effect=capturing_build):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+            patch(
+                "services.gemini_oi_service._build_swing_prompt",
+                side_effect=capturing_build,
+            ),
+        ):
             async for _ in stream_swing_interpretation(_full_setup(), locale="pl"):
                 pass
 
@@ -283,8 +299,8 @@ class TestStreamSwingInterpretation:
 # 4. stream_batch_summary
 # ===========================================================================
 
-class TestStreamBatchSummary:
 
+class TestStreamBatchSummary:
     @pytest.mark.asyncio
     async def test_empty_list_returns_immediately_without_api_call(self):
         """No API key needed — function must return before making any call."""
@@ -307,9 +323,10 @@ class TestStreamBatchSummary:
     @pytest.mark.asyncio
     async def test_streams_batch_chunks(self):
         mock_client = _mock_client(["Top 3 setups: ", "AAPL, TSLA, NVDA"])
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup(), _full_setup("TSLA")]):
                 collected.append(chunk)
@@ -318,9 +335,10 @@ class TestStreamBatchSummary:
     @pytest.mark.asyncio
     async def test_empty_text_chunks_skipped_in_batch(self):
         mock_client = _mock_client(["", "Macro read: ", "", "Risk-on sentiment."])
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup()]):
                 collected.append(chunk)
@@ -329,17 +347,15 @@ class TestStreamBatchSummary:
     @pytest.mark.asyncio
     async def test_api_exception_wrapped(self):
         mock_aio_models = MagicMock()
-        mock_aio_models.generate_content_stream = AsyncMock(
-            side_effect=Exception("quota exceeded")
-        )
+        mock_aio_models.generate_content_stream = AsyncMock(side_effect=Exception("quota exceeded"))
         mock_aio = MagicMock()
         mock_aio.models = mock_aio_models
         mock_client = MagicMock()
         mock_client.aio = mock_aio
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
-             patch("backend.services.gemini_oi_service.genai.Client",
-                   return_value=mock_client):
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("services.gemini_oi_service.genai.Client", return_value=mock_client),
+        ):
             with pytest.raises(RuntimeError, match="Gemini OI batch API call failed"):
                 async for _ in stream_batch_summary([_full_setup()]):
                     pass
-

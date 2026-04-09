@@ -14,14 +14,21 @@ The platform now includes two complementary analytical pipelines:
 ## Requirements
 
 ```bash
-pip install polars pandas yfinance matplotlib pyarrow pytest
+# Install uv (package manager) — one time
+brew install uv
+
+# Install all dependencies + dev tools
+uv sync --dev
+
+# Activate venv
+source .venv/bin/activate
 ```
 
 ---
 
 ## Architecture
 
-The system is built on a **Data Lake** architecture (`whale_pool_lake.parquet`).  
+The system is built on a **Data Lake** architecture (`whale_pool_lake.parquet`).
 Raw CSV files are compressed into a lightweight Parquet database — millions of trades become a handful of aggregated columns per ticker/day.
 
 ### Two CVD Streams
@@ -33,7 +40,7 @@ Raw CSV files are compressed into a lightweight Parquet database — millions of
 
 `DP_Weighted_Net_CVD` = CVD Intraday (after tier filter) + CVD Block
 
-**Why two streams?**  
+**Why two streams?**
 `average_price_trade` (4–14% of daily volume) are VWAP transactions — an institution executes a 400k-share block at the day's average price. That is precisely the moment a position is being built, not noise. Direction is calculated relative to the daily VWAP, not the momentary NBBO.
 
 ### Tiered CVD Storage (lake architecture)
@@ -169,7 +176,7 @@ Both the Whale Pool and OI Swing pipelines use **Google Gemini 3.1 Pro Preview**
 ### Setup
 
 1. Get a free API key at **https://aistudio.google.com/app/apikey**
-2. Add it to `backend/.env`:
+2. Add it to `.env` (repo root):
 
 ```env
 GEMINI_API_KEY=your_key_here
@@ -177,7 +184,7 @@ GEMINI_API_KEY=your_key_here
 # GEMINI_MODEL=models/gemini-2.5-pro
 ```
 
-3. Restart the backend: `uvicorn backend.main:app --reload --port 8000`
+3. Restart the backend: `./start.sh` or `make backend`
 
 ### Whale Pool interpretation
 
@@ -189,13 +196,13 @@ whale_pool_feed.py stdout + summary_json
   ACCUMULATION · DISTRIBUTION · DARK POOL · PREMIUM
   Large-number lines (≥5 digits) · Emoji summary lines
         ↓
-  POST /api/ai/interpret  (FastAPI)
+  POST /api/ai/interpret  (Django/DRF)
         ↓
   Gemini 3.1 Pro (system prompt: Senior Dark Pool Analyst)
         ↓
   SSE stream → AiPanel.vue  (rendered Markdown)
         ↓
-  Optional: PATCH /api/ai/save/{run_id} → SQLite
+  Optional: PATCH /api/ai/save/{run_id} → PostgreSQL
 ```
 
 ### OI Swing interpretation
@@ -214,7 +221,7 @@ chain-oi-changes CSV
   SSE stream → slide-over drawer (Markdown)
 ```
 
-**Why two separate Gemini services?**  
+**Why two separate Gemini services?**
 `gemini_service.py` and `gemini_oi_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded, replaced, or temperature-tuned independently.
 
 ### Language toggle (EN / PL)
@@ -258,9 +265,8 @@ flowradar/
 ├── backups/                        ← automatic lake backups
 │
 ├── backend/
-│   ├── main.py                     ← FastAPI app entry point
+│   ├── main.py                     ← FastAPI app entry point (⚠️ deprecated — migration in progress)
 │   ├── .env                        ← secrets (GEMINI_API_KEY etc.) — never commit
-│   ├── requirements.txt
 │   ├── routers/
 │   │   ├── analysis.py             ← SSE: whale pool main
 │   │   ├── analysis_beta.py        ← SSE: beta engine

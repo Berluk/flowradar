@@ -30,9 +30,11 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useSwingStore, type SwingSetup } from '../stores/swingStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 
 const { t, locale } = useI18n()
 const store = useSwingStore()
+const readinessStore = useDataReadinessStore()
 
 // ── Uploader state ────────────────────────────────────────────────────────────
 const dragOver = ref(false)
@@ -175,6 +177,7 @@ async function runScan() {
     store.scanError = err instanceof Error ? err.message : String(err)
   } finally {
     store.scanning = false
+    readinessStore.fetchReadiness()
   }
 }
 
@@ -203,6 +206,7 @@ async function scanFromDisk(filename: string) {
     store.scanError = err instanceof Error ? err.message : String(err)
   } finally {
     store.scanning = false
+    readinessStore.fetchReadiness()
   }
 }
 
@@ -345,6 +349,7 @@ async function runTickerSearch() {
       store.searchAiText = cached.text
       store.searchAiState = 'done'
       store.searchAiCachedAt = cached.generated_at
+      store.searchAiDataDate = cached.oi_data_date ?? cached.scan_date ?? null
     }
   } catch (err: unknown) {
     store.searchError = err instanceof Error ? err.message : String(err)
@@ -387,6 +392,7 @@ async function runSearchAnalyze() {
       // Persist to localStorage so the user doesn't pay twice for the same analysis
       store.saveToSearchAiCache(store.searchResultTicker, store.searchScanDate, store.searchAiText)
       store.searchAiCachedAt = new Date().toISOString()
+      store.searchAiDataDate = store.searchScanDate
     },
     (msg) => { store.searchAiError = msg; store.searchAiState = 'error' },
   )
@@ -399,6 +405,7 @@ function resetSearchAnalyze() {
   store.searchAiText = ''
   store.searchAiError = null
   store.searchAiCachedAt = null
+  store.searchAiDataDate = null
 }
 
 /** Clears the cached entry and resets AI state — user can then request a fresh analysis. */
@@ -840,13 +847,13 @@ onMounted(() => {
                 v-else-if="store.searchAiState === 'done' && !store.searchAiCachedAt"
                 class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400"
               >{{ t('ai.stateBadgeDone') }}</span>
-              <!-- Cached badge — shows generated_at date -->
+              <!-- Cached badge — shows generated_at date + OI data date -->
               <span
                 v-else-if="store.searchAiState === 'done' && store.searchAiCachedAt"
                 class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 flex items-center gap-1"
                 :title="t('swing.tickerSearchAiCachedAt', { date: store.searchAiCachedAt })"
               >
-                💾 {{ t('swing.tickerSearchAiCached') }} · {{ store.searchAiCachedAt.slice(0, 10) }}
+                💾 {{ t('swing.tickerSearchAiCached') }} · {{ store.searchAiCachedAt.slice(0, 10) }}<template v-if="store.searchAiDataDate"> · {{ t('ai.dataFromLabel') }}: {{ store.searchAiDataDate }}</template>
               </span>
               <span
                 v-else-if="store.searchAiState === 'error'"
@@ -930,6 +937,20 @@ onMounted(() => {
 
             <!-- Streaming / done -->
             <div v-else>
+              <!-- Date banner — cached results only -->
+              <div
+                v-if="store.searchAiCachedAt && store.searchAiState === 'done'"
+                class="mb-3 pb-2 border-b border-amber-500/15 flex items-center flex-wrap gap-x-1.5 gap-y-1 text-xs text-amber-400/80"
+              >
+                <span>📅</span>
+                <span>{{ t('ai.generatedLabel') }}:</span>
+                <strong class="text-amber-400 font-mono">{{ store.searchAiCachedAt.slice(0, 10) }}</strong>
+                <template v-if="store.searchAiDataDate">
+                  <span class="opacity-40 mx-0.5">·</span>
+                  <span>📊 {{ t('ai.dataFromLabel') }}:</span>
+                  <strong class="text-amber-400 font-mono">{{ store.searchAiDataDate }}</strong>
+                </template>
+              </div>
               <div
                 class="prose prose-invert prose-sm max-w-none
                        prose-headings:text-emerald-400 prose-headings:font-mono
@@ -1447,4 +1468,3 @@ onMounted(() => {
 
   </div>
 </template>
-

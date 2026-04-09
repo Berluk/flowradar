@@ -9,13 +9,16 @@ mkdir -p "$PID_DIR"
 
 # ── Czyszczenie poprzednich procesów ────────────────────────
 lsof -ti:8000 | xargs kill -9 2>/dev/null; sleep 0.3
+lsof -ti:8001 | xargs kill -9 2>/dev/null; sleep 0.3
 lsof -ti:5173 | xargs kill -9 2>/dev/null; sleep 0.3
 
-# ── Backend ───────────────────────────────────────────────────
+# ── Backend (Django ASGI — port 8000) ────────────────────────
 echo "▶ Starting backend  → http://localhost:8000"
-nohup "$REPO/env/bin/python" -m uvicorn backend.main:app --port 8000 --reload \
+DJANGO_SETTINGS_MODULE=flowradar.settings.development \
+nohup "$REPO/.venv/bin/python" -m uvicorn flowradar.asgi:application --port 8000 --reload \
     > /tmp/whalepool_backend.log 2>&1 &
 echo $! > "$PID_DIR/backend.pid"
+
 
 # ── Frontend ──────────────────────────────────────────────────
 echo "▶ Starting frontend → http://localhost:5173"

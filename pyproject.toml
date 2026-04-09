@@ -1,39 +1,112 @@
 [build-system]
 requires = ["setuptools>=68"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowradar"
 version = "1.0.0"
 description = "FlowRadar — Institutional Dark Pool Flow Scanner"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "polars",
+    # ── Data layer — framework-agnostic ──────────────────────────────
+    "polars[rtcompat]",
     "pandas",
-    "yfinance",
+    "yfinance>=0.2.38",
     "matplotlib",
     "numpy",
-    "fastapi==0.115.6",
+    "scipy",
+    "pyarrow",
+    "python-dotenv>=1.0.1",
+    "anyio",
+    # ── External services ─────────────────────────────────────────────
+    "google-genai>=1.0.0",
+    # ── ASGI server + request handling (used by Django) ─────────────
     "uvicorn[standard]==0.32.1",
     "python-multipart==0.0.20",
-    "sse-starlette==2.2.1",
-    "sqlalchemy==2.0.36",
     "aiofiles==24.1.0",
-    "python-dotenv==1.0.1",
     "pydantic==2.10.3",
-    "anyio",
+    # ── Django stack (migration target) ───────────────────────────────
+    "django>=5.0",
+    "djangorestframework>=3.15",
+    "django-allauth[socialaccount]>=65.0",
+    "djangorestframework-simplejwt>=5.3",
+    "dj-stripe>=2.9",
+    "psycopg2-binary>=2.9",
+    "django-cors-headers>=4.3",
+    "django-environ>=0.11",
+    "whitenoise>=6.7",
+    "exchange-calendars>=4.13.2",
+    "pypdf>=6.9.2",
+    "reportlab>=4.4.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=7.0",
+    "pytest-django>=4.9",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.15.7",
+    "pre-commit>=4.5.1",
 ]
 
 [tool.setuptools.packages.find]
-# Auto-discover: picks up 'backend' package + root-level modules
 where = ["."]
-include = ["backend*"]
-
-# Root-level scripts are plain modules, not packages — listed explicitly
-[tool.setuptools.py-modules]
-# (declared below via package-data, root scripts stay importable via pip install -e .)
+include = ["apps*", "flowradar*", "services*"]
 
 [project.scripts]
 whale-main   = "whale_pool_feed:analyze_quantamental_flow"
 whale-legacy = "whale_pool_feed_legacy:analyze_quantamental_flow"
 
+# ── Ruff — linter + formatter (replaces black, isort, flake8) ─────────────────
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [
+    ".venv",
+    "__pycache__",
+    "backups",
+    "backups_beta",
+    "flowradar.egg-info",
+    # Django auto-generated migrations — never lint these
+    "*/migrations/*.py",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade — modernise syntax for py312
+    "C4",  # flake8-comprehensions
+    "RUF", # ruff-specific rules
+]
+ignore = [
+    "E501",   # line too long — handled by formatter
+    "B008",   # do not perform function calls in default arguments (common in FastAPI/Django)
+    "RUF012", # mutable class attributes — false positives in Django models
+    # Polish Unicode characters (ą, ę, ó, etc.) — intentional, not Cyrillic
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# migrations are auto-generated — do not lint
+"*/migrations/*.py" = ["E402", "F401"]
+# services/ use sys.path.insert before importing repo-root modules — intentional
+"services/*.py" = ["E402"]
+# archive/ is frozen FastAPI code — do not lint
+".github/archive/**/*.py" = ["E402", "B904", "F841", "F401", "B007"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["apps", "flowradar", "services"]
+known-third-party = ["django", "rest_framework", "polars", "pandas"]
+
+[tool.ruff.format]
+# Black-compatible formatting
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

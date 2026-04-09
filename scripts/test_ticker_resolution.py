@@ -2,9 +2,11 @@
 test_ticker_resolution.py — quick smoke-test for resolveToTicker logic
 mirroring the TypeScript implementation in frontend/src/data/tickers.ts
 """
+
 import json
 
 data = json.load(open("scripts/ticker_meta.json"))
+
 
 def search_tickers(query: str, max_results: int = 8) -> list[dict]:
     q = query.strip().upper()
@@ -14,6 +16,7 @@ def search_tickers(query: str, max_results: int = 8) -> list[dict]:
     by_sym = [t for t in data if t["sym"].startswith(q)]
     by_name = [t for t in data if not t["sym"].startswith(q) and q_lower in t["name"].lower()]
     return (by_sym + by_name)[:max_results]
+
 
 def resolve_to_ticker(inp: str) -> str:
     trimmed = inp.strip()
@@ -30,21 +33,22 @@ def resolve_to_ticker(inp: str) -> str:
         return prefix[0]["sym"]
     return as_upper
 
+
 # ── Tests ──────────────────────────────────────────────────────────────────────
 tests = [
     # (input, expected_output)
-    ("AAPL",               "AAPL"),      # exact sym passthrough
-    ("aapl",               "AAPL"),      # lowercase sym
-    ("Apple Inc.",         "AAPL"),      # exact full name
-    ("apple",              "AAPL"),      # unambiguous prefix
-    ("NVDA",               "NVDA"),
-    ("nvidia",             "NVDA"),      # prefix resolve
-    ("Palantir",           "PLTR"),
-    ("Microsoft",          "MSFT"),
-    ("Tesla",              "TSLA"),
-    ("Goldman",            "GOLDMAN"),  # ambiguous prefix (GS, GCOR, GSST…) → passthrough
-    ("GOOGL",              "GOOGL"),     # passthrough
-    ("UNKNOWNTICKER",      "UNKNOWNTICKER"),  # unknown — passthrough uppercase
+    ("AAPL", "AAPL"),  # exact sym passthrough
+    ("aapl", "AAPL"),  # lowercase sym
+    ("Apple Inc.", "AAPL"),  # exact full name
+    ("apple", "AAPL"),  # unambiguous prefix
+    ("NVDA", "NVDA"),
+    ("nvidia", "NVDA"),  # prefix resolve
+    ("Palantir", "PLTR"),
+    ("Microsoft", "MSFT"),
+    ("Tesla", "TSLA"),
+    ("Goldman", "GOLDMAN"),  # ambiguous prefix (GS, GCOR, GSST…) → passthrough
+    ("GOOGL", "GOOGL"),  # passthrough
+    ("UNKNOWNTICKER", "UNKNOWNTICKER"),  # unknown — passthrough uppercase
 ]
 
 print("resolveToTicker smoke tests:")

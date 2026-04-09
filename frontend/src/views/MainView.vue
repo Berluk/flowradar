@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAnalysisStore } from '../stores/analysisStore'
+import { useDataReadinessStore } from '../stores/dataReadinessStore'
 import AnalysisForm from '../components/AnalysisForm.vue'
 import CsvUpload from '../components/CsvUpload.vue'
 import LiveTerminal from '../components/LiveTerminal.vue'
@@ -11,12 +12,13 @@ import AnalysisToast from '../components/AnalysisToast.vue'
 import HeroHeader from '../components/HeroHeader.vue'
 import IntegrityPanel from '../components/IntegrityPanel.vue'
 import WatchlistPanel from '../components/WatchlistPanel.vue'
-import AiPanel from '../components/AiPanel.vue'
+import AiPanel, { type VolumeProfilePayload } from '../components/AiPanel.vue'
 import { applyMoodColor } from '../composables/useMoodColor'
 import { RefreshCw, CheckCircle } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const store = useAnalysisStore()
+const readinessStore = useDataReadinessStore()
 
 let _analysisTicker = ''
 
@@ -29,6 +31,8 @@ const toastSummaryJson = ref<string | null>(null)
 const toastChartUrl = ref<string | null>(null)
 const chartRef = ref<HTMLElement | null>(null)
 const currentRunId = ref<number | null>(null)
+const currentHistorySnapshot = ref<string | null>(null)
+const currentVolumeProfile = ref<VolumeProfilePayload | null>(null)
 
 async function handleRefresh() {
   refreshing.value = true
@@ -46,6 +50,8 @@ function runAnalysis(ticker: string, minDom: number) {
   toastVisible.value = false
   toastSummaryJson.value = null
   currentRunId.value = null
+  currentHistorySnapshot.value = null
+  currentVolumeProfile.value = null
   store.clearAiInterpretation()
   _analysisTicker = ticker
 
@@ -62,10 +68,13 @@ function runAnalysis(ticker: string, minDom: number) {
       if (p.run_id) currentRunId.value = p.run_id
       if (p.summary_json) toastSummaryJson.value = p.summary_json
       else if (p.ticker) toastSummaryJson.value = JSON.stringify({ regime: p.regime ?? '', dp_total_vol: 0 })
+      if (p.history_snapshot) currentHistorySnapshot.value = p.history_snapshot
       toastChartUrl.value = p.chart_url ?? null
       // Mood color — tło strony pulsuje kolorem reżimu
       const regime = p.summary_json ? (JSON.parse(p.summary_json).regime ?? '') : (p.regime ?? '')
       if (regime) applyMoodColor(regime)
+      // Fetch volume profile silently — enriches the AI prompt with WHERE institutions traded
+      fetchVolumeProfile(ticker)
     } catch {}
     store.mainRunning = false
     es.close()
@@ -80,6 +89,26 @@ function runAnalysis(ticker: string, minDom: number) {
   es.onerror = () => {
     store.mainRunning = false
     es.close()
+  }
+}
+
+/**
+ * Fetches the Dark Pool Volume Profile for the given ticker (last 30 days, $1 buckets).
+ * Result is stored in currentVolumeProfile and passed to AiPanel as a prop so it can
+ * be injected into the Gemini prompt at analysis time.
+ * Failures are silent — AI analysis still works without VP data.
+ */
+async function fetchVolumeProfile(ticker: string): Promise<void> {
+  try {
+    const res = await fetch(
+      `/api/market/volume-profile/${encodeURIComponent(ticker)}?days=30&bucket=1.0`
+    )
+    if (res.ok) {
+      currentVolumeProfile.value = await res.json()
+    }
+  } catch {
+    // Non-critical — AI works without VP data
+    currentVolumeProfile.value = null
   }
 }
 
@@ -158,6 +187,7 @@ function handleUpload(file: File) {
     .finally(() => {
       store.mainUploading = false
       store.fetchLakeStatus()
+      readinessStore.fetchReadiness()
     })
 }
 
@@ -183,7 +213,7 @@ onMounted(handleRefresh)
     />
 
     <!-- Hero header -->
-    <HeroHeader mode="main" :ticker="_analysisTicker || undefined" :running="store.mainRunning" />
+    <HeroHeader :ticker="_analysisTicker || undefined" :running="store.mainRunning" />
 
     <!-- Refresh button -->
     <div class="flex justify-end -mt-4">
@@ -198,7 +228,6 @@ onMounted(handleRefresh)
     <LakeStatus
       v-if="store.lakeStatus"
       :main-sessions="store.lakeStatus.main.sessions"
-      :legacy-sessions="store.lakeStatus.legacy.sessions"
     />
 
     <!-- Watchlist -->
@@ -241,8 +270,10 @@ onMounted(handleRefresh)
       :summary-json="toastSummaryJson"
       :raw-logs="store.mainLogs"
       :run-id="currentRunId"
+      :lake-data-date="store.lakeStatus?.main?.latest_date ?? null"
+      :history-snapshot="currentHistorySnapshot"
+      :volume-profile="currentVolumeProfile"
     />
 
   </div>
 </template>
-

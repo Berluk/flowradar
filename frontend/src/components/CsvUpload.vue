@@ -7,7 +7,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   loading?: boolean
-  mode: 'main' | 'legacy' | 'beta'
+  mode: 'main' | 'beta'
 }>()
 
 const emit = defineEmits<{
@@ -44,14 +44,10 @@ function upload() {
 
 const lakeLabel = computed(() => props.mode === 'main'
   ? 'Main Lake (whale_pool_lake.parquet)'
-  : props.mode === 'beta'
-    ? 'Beta Lake (whale_pool_lake_beta.parquet)'
-    : 'Legacy Lake (whale_pool_lake_legacy.parquet)'
+  : 'Beta Lake (whale_pool_lake_beta.parquet)'
 )
 const accentColor = computed(() =>
-  props.mode === 'main' ? 'border-accent-cyan/40'
-  : props.mode === 'beta' ? 'border-orange-500/40'
-  : 'border-purple-500/40'
+  props.mode === 'main' ? 'border-accent-cyan/40' : 'border-orange-500/40'
 )
 </script>
 

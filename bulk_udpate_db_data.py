@@ -1,8 +1,8 @@
+import argparse
 import glob
 import os
-import argparse
+
 import whale_pool_feed as wpf
-import whale_pool_feed_legacy as wpf_legacy
 import whale_pool_feed_beta as wpf_beta
 from lake_integrity import run_integrity_checks
 
@@ -32,9 +32,9 @@ def bulk_load_main() -> None:
     print(f"🚀 Found {len(files)} CSV file(s). Loading into main lake (dual-stream)...")
 
     for i, file in enumerate(files, 1):
-        print(f"\n{'='*50}")
+        print(f"\n{'=' * 50}")
         print(f"⏳ [{i}/{len(files)}] {os.path.basename(file)}")
-        print("="*50)
+        print("=" * 50)
         wpf.update_data_lake(file)
 
     print("\n✅ Bulk import complete! whale_pool_lake.parquet updated.")
@@ -54,9 +54,9 @@ def bulk_load_beta() -> None:
     print(f"🚀 Found {len(files)} CSV file(s). Loading into BETA lake...")
 
     for i, file in enumerate(files, 1):
-        print(f"\n{'='*50}")
+        print(f"\n{'=' * 50}")
         print(f"⏳ [{i}/{len(files)}] {os.path.basename(file)}")
-        print("="*50)
+        print("=" * 50)
         wpf_beta.update_data_lake_beta(file)
 
     print("\n✅ Beta bulk import complete! whale_pool_lake_beta.parquet updated.")
@@ -66,8 +66,7 @@ def bulk_load_all() -> None:
     """
     Loads all CSV files into ALL active lakes:
         1. whale_pool_lake.parquet          (main dual-stream)
-        2. whale_pool_lake_legacy.parquet   (legacy weighted CVD)
-        3. whale_pool_lake_beta.parquet     (beta — ADV log-scaled floor)
+        2. whale_pool_lake_beta.parquet     (beta — ADV log-scaled floor)
     Used by: make buildall
     """
     files = _get_sorted_files()
@@ -77,31 +76,26 @@ def bulk_load_all() -> None:
     print(f"🚀 Found {len(files)} CSV file(s). Loading into ALL lakes...")
 
     for i, file in enumerate(files, 1):
-        print(f"\n{'='*50}")
+        print(f"\n{'=' * 50}")
         print(f"⏳ [{i}/{len(files)}] {os.path.basename(file)}")
-        print("="*50)
+        print("=" * 50)
 
-        print("👉 Step 1/3: whale_pool_lake (dual-stream VWAP — main)...")
+        print("👉 Step 1/2: whale_pool_lake (dual-stream VWAP — main)...")
         wpf.update_data_lake(file)
 
-        print("👉 Step 2/3: whale_pool_lake_legacy (weighted CVD — legacy)...")
-        wpf_legacy.update_data_lake(file)
-
-        print("👉 Step 3/3: whale_pool_lake_beta (ADV log-scaled — beta)...")
+        print("👉 Step 2/2: whale_pool_lake_beta (ADV log-scaled — beta)...")
         wpf_beta.update_data_lake_beta(file)
 
-    print("\n✅ Bulk import complete! All 3 lakes updated.")
+    print("\n✅ Bulk import complete! All 2 lakes updated.")
     run_integrity_checks(verbose=True)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Bulk CSV ingestion into Dark Pool data lakes."
-    )
+    parser = argparse.ArgumentParser(description="Bulk CSV ingestion into Dark Pool data lakes.")
     parser.add_argument(
         "--all",
         action="store_true",
-        help="Load into ALL lakes (main + legacy + beta)",
+        help="Load into ALL lakes (main + beta)",
     )
     parser.add_argument(
         "--beta",

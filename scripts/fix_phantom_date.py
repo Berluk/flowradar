@@ -31,7 +31,6 @@ import polars as pl
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPO_ROOT / "dark_pool_feed"
 MAIN_LAKE = REPO_ROOT / "whale_pool_lake.parquet"
-LEGACY_LAKE = REPO_ROOT / "whale_pool_lake_legacy.parquet"
 BACKUP_DIR = REPO_ROOT / "backups"
 
 _DATE_PATTERN = re.compile(r"dp-eod-report-(\d{4}-\d{2}-\d{2})\.csv$")
@@ -41,11 +40,7 @@ def _csv_dates() -> set[str]:
     """Returns the set of dates present in dark_pool_feed/ CSV filenames."""
     if not DATA_DIR.exists():
         return set()
-    return {
-        m.group(1)
-        for f in DATA_DIR.iterdir()
-        if (m := _DATE_PATTERN.match(f.name))
-    }
+    return {m.group(1) for f in DATA_DIR.iterdir() if (m := _DATE_PATTERN.match(f.name))}
 
 
 def _lake_dates(lake_path: Path) -> set[str]:
@@ -112,21 +107,17 @@ def main() -> None:
 
     csv_dates = _csv_dates()
     main_dates = _lake_dates(MAIN_LAKE)
-    legacy_dates = _lake_dates(LEGACY_LAKE)
 
     main_phantoms = main_dates - csv_dates
-    legacy_phantoms = legacy_dates - csv_dates
 
     print("=" * 60)
-    print(f"CSV files:         {len(csv_dates)}")
-    print(f"Main lake dates:   {len(main_dates)}")
-    print(f"Legacy lake dates: {len(legacy_dates)}")
-    print(f"Main phantoms:     {sorted(main_phantoms)}")
-    print(f"Legacy phantoms:   {sorted(legacy_phantoms)}")
+    print(f"CSV files:       {len(csv_dates)}")
+    print(f"Main lake dates: {len(main_dates)}")
+    print(f"Main phantoms:   {sorted(main_phantoms)}")
     print("=" * 60)
 
-    if not main_phantoms and not legacy_phantoms:
-        print("✅ No phantom dates found — lakes are clean.")
+    if not main_phantoms:
+        print("✅ No phantom dates found — lake is clean.")
         sys.exit(0)
 
     if not args.apply:
@@ -136,10 +127,6 @@ def main() -> None:
     if main_phantoms:
         print("\n[MAIN lake]")
         _remove_dates(MAIN_LAKE, main_phantoms, apply=args.apply)
-
-    if legacy_phantoms:
-        print("\n[LEGACY lake]")
-        _remove_dates(LEGACY_LAKE, legacy_phantoms, apply=args.apply)
 
     if args.apply:
         print(
@@ -151,4 +138,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

@@ -15,6 +15,7 @@ Markers:
 from __future__ import annotations
 
 import datetime
+import warnings
 from pathlib import Path
 
 import polars as pl
@@ -23,7 +24,7 @@ import pytest
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAIN_LAKE = REPO_ROOT / "whale_pool_lake.parquet"
-LEGACY_LAKE = REPO_ROOT / "whale_pool_lake_legacy.parquet"
+BETA_LAKE = REPO_ROOT / "whale_pool_lake_beta.parquet"
 
 # Max calendar days allowed between consecutive trading sessions.
 # Standard: Fri→Mon = 3. US holiday Monday = 3. Two consecutive holidays rare = 4.
@@ -47,12 +48,7 @@ def _sorted_unique_dates(lake_path: Path) -> list[datetime.date]:
     if not lake_path.exists():
         return []
     try:
-        df = (
-            pl.scan_parquet(lake_path)
-            .select("date")
-            .unique()
-            .collect()
-        )
+        df = pl.scan_parquet(lake_path).select("date").unique().collect()
         raw = df["date"].cast(pl.Utf8).to_list()
         dates = []
         for d in raw:
@@ -80,11 +76,13 @@ def _find_gaps(dates: list[datetime.date], max_gap: int = MAX_GAP_DAYS) -> list[
     for i in range(1, len(dates)):
         delta = (dates[i] - dates[i - 1]).days
         if delta > max_gap:
-            gaps.append({
-                "from": dates[i - 1].isoformat(),
-                "to": dates[i].isoformat(),
-                "gap_days": delta,
-            })
+            gaps.append(
+                {
+                    "from": dates[i - 1].isoformat(),
+                    "to": dates[i].isoformat(),
+                    "gap_days": delta,
+                }
+            )
     return gaps
 
 
@@ -113,8 +111,7 @@ class TestMainLakeCalendar:
         gaps = _find_gaps(dates)
         if gaps:
             report_lines = [
-                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)"
-                for g in gaps
+                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)" for g in gaps
             ]
             pytest.fail(
                 f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake.parquet "
@@ -141,61 +138,64 @@ class TestMainLakeCalendar:
         days_stale = (today - newest).days
         # Warn but don't fail — on weekends/holidays lake legitimately lags
         if days_stale > 7:
-            pytest.warns(
+            warnings.warn(
+                f"Lake data is {days_stale} days stale — latest session: {newest}. "
+                "Upload a newer CSV to refresh.",
                 UserWarning,
-                match=f"Lake data is {days_stale} days stale",
+                stacklevel=2,
             )
 
 
 @pytest.mark.integration
-class TestLegacyLakeCalendar:
-    """Verifies temporal continuity of the LEGACY whale lake."""
+class TestBetaLakeCalendar:
+    """Verifies temporal continuity of the BETA whale lake."""
 
-    def test_no_suspicious_gaps_in_legacy_lake(self) -> None:
-        """No gap between consecutive sessions should exceed MAX_GAP_DAYS."""
-        dates = _sorted_unique_dates(LEGACY_LAKE)
+    def test_beta_lake_has_dates(self) -> None:
+        """Beta lake must contain at least one date after ingestion."""
+        dates = _sorted_unique_dates(BETA_LAKE)
+        assert len(dates) > 0, f"❌ No dates found in {BETA_LAKE}"
+
+    def test_no_suspicious_gaps_in_beta_lake(self) -> None:
+        """No gap between consecutive beta sessions should exceed MAX_GAP_DAYS."""
+        dates = _sorted_unique_dates(BETA_LAKE)
         if len(dates) < 2:
-            pytest.skip("Not enough dates in legacy lake (need ≥ 2)")
+            pytest.skip("Not enough dates in beta lake (need ≥ 2)")
 
         gaps = _find_gaps(dates)
         if gaps:
             report_lines = [
-                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)"
-                for g in gaps
+                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)" for g in gaps
             ]
             pytest.fail(
-                f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake_legacy.parquet:\n"
+                f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake_beta.parquet:\n"
                 + "\n".join(report_lines)
+                + "\n\nPossibly missing CSV files. Check dark_pool_feed/ directory."
             )
 
-    def test_main_and_legacy_have_same_date_range(self) -> None:
+    def test_main_and_beta_have_same_date_range(self) -> None:
         """
-        Main and legacy lakes should cover the same trading sessions.
-        A mismatch means one lake was built with different source files.
+        Main and beta lakes must cover the same trading sessions.
+        A mismatch violates the universal ingestion invariant from stream_all_lakes().
         """
-        main_dates = set(d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE))
-        legacy_dates = set(d.isoformat() for d in _sorted_unique_dates(LEGACY_LAKE))
+        main_dates = {d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE)}
+        beta_dates = {d.isoformat() for d in _sorted_unique_dates(BETA_LAKE)}
 
-        only_in_main = sorted(main_dates - legacy_dates)
-        only_in_legacy = sorted(legacy_dates - main_dates)
-
+        all_dates = main_dates | beta_dates
         lines = []
-        if only_in_main:
-            lines.append(
-                f"  In MAIN only ({len(only_in_main)}): "
-                + ", ".join(only_in_main[:5])
-                + ("..." if len(only_in_main) > 5 else "")
-            )
-        if only_in_legacy:
-            lines.append(
-                f"  In LEGACY only ({len(only_in_legacy)}): "
-                + ", ".join(only_in_legacy[:5])
-                + ("..." if len(only_in_legacy) > 5 else "")
-            )
+        for label, lake_dates in [
+            ("MAIN", main_dates),
+            ("BETA", beta_dates),
+        ]:
+            missing_from = sorted(all_dates - lake_dates)
+            if missing_from:
+                lines.append(
+                    f"  {label} missing ({len(missing_from)}): "
+                    + ", ".join(missing_from[:5])
+                    + ("..." if len(missing_from) > 5 else "")
+                )
 
         assert not lines, (
-            "⚠️  Date range mismatch between main and legacy lakes:\n"
+            "⚠️  Date range mismatch across lakes — upload invariant violated:\n"
             + "\n".join(lines)
             + "\n\nFix: make buildall  (rebuilds both lakes from same CSV set)"
         )
-

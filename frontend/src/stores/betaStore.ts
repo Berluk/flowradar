@@ -72,4 +72,3 @@ export const useBetaStore = defineStore('beta', () => {
     fetchBetaLakeStatus,
   }
 })
-

@@ -107,8 +107,11 @@
   }
 
   /* ─── Nav tab ──────────────────────────────────────────── */
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+
   .nav-tab {
-    @apply flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-lg
+    @apply flex items-center gap-1.5 px-2.5 py-2 xl:px-5 xl:py-3 text-sm font-medium rounded-lg
            text-gray-400 hover:text-white hover:bg-surface-700
            transition-all duration-150 cursor-pointer;
   }

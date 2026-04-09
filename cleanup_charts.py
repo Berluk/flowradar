@@ -1,15 +1,12 @@
-import os
 import logging
-from pathlib import Path
+import os
 from collections import defaultdict
-from typing import List, Dict
+from pathlib import Path
 
 # Setup logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+
 
 def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
     """
@@ -23,7 +20,7 @@ def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
         return
 
     # Dictionary to group files by ticker
-    ticker_files: Dict[str, List[Path]] = defaultdict(list)
+    ticker_files: dict[str, list[Path]] = defaultdict(list)
 
     # Iterate over all png files
     for file_path in dir_path.glob("*.png"):
@@ -32,7 +29,7 @@ def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
 
         try:
             filename = file_path.name
-            parts = filename.split('_')
+            parts = filename.split("_")
 
             # Validation to ensure we have at least Ticker and Date part
             if len(parts) < 2:
@@ -55,7 +52,9 @@ def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
             num_to_delete = len(files) - max_files_per_ticker
             files_to_delete = files[:num_to_delete]
 
-            logger.info(f"[{charts_dir}] Processing {ticker}: found {len(files)} files. Keeping the most recent.")
+            logger.info(
+                f"[{charts_dir}] Processing {ticker}: found {len(files)} files. Keeping the most recent."
+            )
 
             for file_to_remove in files_to_delete:
                 try:
@@ -70,13 +69,12 @@ def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
     else:
         logger.info(f"[{charts_dir}] Cleanup complete. Removed: {files_deleted_count} file(s).")
 
+
 if __name__ == "__main__":
     # Chart directories and per-ticker limits:
-    #   charts_whale        — whale_pool_feed.py (main dual-stream)
-    #   charts_whale_legacy — whale_pool_feed_legacy.py (legacy v1)
+    #   charts_whale      — whale_pool_feed.py (main dual-stream)
     directories_to_clean = [
-        ("charts_whale",        2),
-        ("charts_whale_legacy", 2),
+        ("charts_whale", 2),
     ]
 
     for directory, max_files in directories_to_clean:

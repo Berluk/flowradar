@@ -495,6 +495,23 @@ class AnalysisStreamView(APIView):
 
 ---
 
+> ## ⏸️ PAUSED HERE — 2026-04-09
+>
+> **Phases 0–3 are fully complete.**
+> The app is running on Django 5 + DRF + PostgreSQL. FastAPI has been deleted.
+> 293 tests pass. All endpoints live. Auth (JWT) live. Vue frontend fully connected.
+>
+> **Why paused:** The branch has accumulated a lot of side work beyond its original scope.
+> Before proceeding with Phase 4 (Billing), the current state will be committed, pushed,
+> and merged to `main`. Phase 4 starts on a clean new branch.
+>
+> **Next branch:** `feature/portfolio-assistant` — AI portfolio assistant (Claude Sonnet 4.6).
+> Plan: [`docs/portfolio-assistant-plan.md`](../portfolio-assistant-plan.md)
+>
+> Phase 4 (dj-stripe) and Phase 5 (production hardening) remain in backlog.
+
+---
+
 ## Phase 4: Billing + Subscriptions
 
 **Duration:** Week 5 | **Risk:** Medium — external Stripe API integration

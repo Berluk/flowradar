@@ -36,7 +36,6 @@ _OI_CSV_PATTERN = re.compile(r"chain-oi-changes-(\d{4}-\d{2}-\d{2})\.csv$")
 
 _LAKE_PATHS = [
     REPO_ROOT / "whale_pool_lake.parquet",
-    REPO_ROOT / "whale_pool_lake_legacy.parquet",
     REPO_ROOT / "whale_pool_lake_beta.parquet",
 ]
 

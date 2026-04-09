@@ -279,6 +279,7 @@ export const TICKER_DB: TickerMeta[] = [
   { sym: 'REMX', name: 'VanEck Rare Earth and Strategic Metals ETF', sector: 'ETF', emoji: '📊' },
   { sym: 'RF', name: 'Regions Financial Corporation', sector: 'Finance', emoji: '🏦' },
   { sym: 'RL', name: 'Ralph Lauren Corporation', sector: 'Consumer', emoji: '🛍' },
+  { sym: 'RLAY', name: 'Relay Therapeutics, Inc.', sector: 'Health', emoji: '💊' },
   { sym: 'RLY', name: 'State Street Multi-Asset Real Return ETF', sector: 'ETF', emoji: '📊' },
   { sym: 'RRR', name: 'Red Rock Resorts, Inc.', sector: 'Consumer', emoji: '🛍' },
   { sym: 'RXRX', name: 'Recursion Pharmaceuticals, Inc.', sector: 'Health', emoji: '💊' },

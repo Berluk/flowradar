@@ -30,7 +30,7 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 # ── Security ──────────────────────────────────────────────────────────────────
 SECRET_KEY = env("SECRET_KEY")
-ALLOWED_HOSTS: list[str] = env.list("ALLOWED_HOSTS", default=[])
+ALLOWED_HOSTS: list[str] = env.list("ALLOWED_HOSTS", default=[])  # type: ignore[arg-type]
 
 # ── Application definition ────────────────────────────────────────────────────
 DJANGO_APPS = [
@@ -159,13 +159,11 @@ STATICFILES_DIRS: list[Path] = []
 # Mapping: URL prefix → filesystem path (used in urls.py for dev serving)
 CHARTS_DIR = {
     "main": BASE_DIR / "charts_whale",
-    "legacy": BASE_DIR / "charts_whale_legacy",
     "beta": BASE_DIR / "charts_whale_beta",
 }
 
-# ── Parquet lake paths (framework-agnostic core uses these) ───────────────────
+# ── Parquet lake paths (framework-agnostic core uses these) ───────────────────────
 LAKE_MAIN = BASE_DIR / "whale_pool_lake.parquet"
-LAKE_LEGACY = BASE_DIR / "whale_pool_lake_legacy.parquet"
 LAKE_BETA = BASE_DIR / "whale_pool_lake_beta.parquet"
 DARK_POOL_FEED_DIR = BASE_DIR / "dark_pool_feed"
 
@@ -194,7 +192,7 @@ REST_FRAMEWORK: dict = {
 # Same origins as current FastAPI CORSMiddleware — Vue dev server
 CORS_ALLOWED_ORIGINS: list[str] = env.list(
     "CORS_ALLOWED_ORIGINS",
-    default=["http://localhost:5173", "http://localhost:3000"],
+    default=["http://localhost:5173", "http://localhost:3000"],  # type: ignore[arg-type]
 )
 CORS_ALLOW_CREDENTIALS = True
 

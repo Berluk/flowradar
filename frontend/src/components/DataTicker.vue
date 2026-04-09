@@ -13,7 +13,6 @@ const marketStore = useMarketQuotesStore()
 const items = computed(() => {
   const base = [
     { label: 'MAIN LAKE',   value: store.lakeStatus?.main.sessions.toLocaleString()   ?? '—', color: 'text-accent-cyan' },
-    { label: 'LEGACY LAKE', value: store.lakeStatus?.legacy.sessions.toLocaleString() ?? '—', color: 'text-purple-400' },
   ]
 
   // Real-time market quotes — exclude forex pairs (=X)

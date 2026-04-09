@@ -72,11 +72,9 @@ def cleanup_charts(charts_dir: str, max_files_per_ticker: int = 2) -> None:
 
 if __name__ == "__main__":
     # Chart directories and per-ticker limits:
-    #   charts_whale        — whale_pool_feed.py (main dual-stream)
-    #   charts_whale_legacy — whale_pool_feed_legacy.py (legacy v1)
+    #   charts_whale      — whale_pool_feed.py (main dual-stream)
     directories_to_clean = [
         ("charts_whale", 2),
-        ("charts_whale_legacy", 2),
     ]
 
     for directory, max_files in directories_to_clean:

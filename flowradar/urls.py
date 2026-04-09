@@ -6,7 +6,7 @@ New Django Admin is added at /admin/.
 
 Chart static files are served from disk:
   /api/charts/main/*   → charts_whale/
-  /api/charts/legacy/* → charts_whale_legacy/
+
   /api/charts/beta/*   → charts_whale_beta/
 """
 
@@ -44,11 +44,6 @@ urlpatterns = [
         "api/charts/main/<path:path>",
         serve,
         {"document_root": settings.CHARTS_DIR["main"]},
-    ),
-    path(
-        "api/charts/legacy/<path:path>",
-        serve,
-        {"document_root": settings.CHARTS_DIR["legacy"]},
     ),
     path(
         "api/charts/beta/<path:path>",

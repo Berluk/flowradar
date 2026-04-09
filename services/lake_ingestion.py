@@ -1,20 +1,19 @@
 """
-lake_ingestion.py — Universal CSV ingestion service for all three lakes.
+lake_ingestion.py — Universal CSV ingestion service for all lakes.
 
-A single trading session (CSV file) is always ingested into MAIN + LEGACY + BETA
+A single trading session (CSV file) is always ingested into MAIN + BETA
 lakes in one atomic operation, regardless of which FE tab triggered the upload.
 
 Design rationale:
-    The three lakes (main, legacy, beta) differ only in their processing algorithm,
+    The two lakes (main, beta) differ only in their processing algorithm,
     NOT in their input data. A missing session in any lake silently corrupts rolling
-    20D CVD calculations. Separating ingestion per lake was the root cause of the
-    phantom-date bug (2026-03-16 in main only). This module eliminates that risk.
+    20D CVD calculations. This module eliminates that risk.
 
 SSE event shape:
     {"event": "log",       "data": "[MAIN] 🌊 Starting tiered-CVD ingestion..."}
     {"event": "integrity", "data": "🔬 Running post-ingest integrity checks..."}
-    {"event": "done",      "data": "✅ All lakes updated. Main: 30, Legacy: 30, Beta: 30"}
-    {"event": "error",     "data": "[LEGACY] ❌ Data lake update failed: ..."}
+    {"event": "done",      "data": "✅ All lakes updated. Main: 30, Beta: 30"}
+    {"event": "error",     "data": "[BETA] ❌ Data lake update failed: ..."}
 """
 
 from __future__ import annotations
@@ -24,19 +23,19 @@ import sys
 from collections.abc import AsyncGenerator
 
 import anyio
+import anyio.to_thread
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from lake_integrity import run_integrity_checks_silent
-from services import whale_beta_service, whale_legacy_service, whale_main_service
+from services import whale_beta_service, whale_main_service
 
 # Ordered list of (label, service_module) — ingested sequentially so a single
 # temp file can be shared without race conditions.
 _LAKES = [
     ("MAIN", whale_main_service),
-    ("LEGACY", whale_legacy_service),
     ("BETA", whale_beta_service),
 ]
 
@@ -48,12 +47,12 @@ async def _run_integrity_async() -> tuple[bool, list[str]]:
     Returns:
         tuple[bool, list[str]]: (all_passed, list of human-readable result lines)
     """
-    return await anyio.to_thread.run_sync(lambda: run_integrity_checks_silent())
+    return await anyio.to_thread.run_sync(run_integrity_checks_silent)
 
 
 async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
     """
-    Ingests one CSV into MAIN, LEGACY, and BETA lakes sequentially, then runs
+    Ingests one CSV into MAIN and BETA lakes sequentially, then runs
     integrity checks. Cleans up the temp file after all ingestions complete.
 
     Args:
@@ -108,13 +107,9 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
 
     counts = {
         "main": whale_main_service.get_lake_session_count(),
-        "legacy": whale_legacy_service.get_lake_session_count(),
         "beta": whale_beta_service.get_lake_session_count(),
     }
     yield {
         "event": "done",
-        "data": (
-            f"✅ All lakes updated. "
-            f"Main: {counts['main']} | Legacy: {counts['legacy']} | Beta: {counts['beta']}"
-        ),
+        "data": (f"✅ All lakes updated. Main: {counts['main']} | Beta: {counts['beta']}"),
     }

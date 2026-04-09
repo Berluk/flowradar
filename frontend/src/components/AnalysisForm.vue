@@ -8,7 +8,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   loading: boolean
-  mode: 'main' | 'legacy' | 'beta'
+  mode: 'main' | 'beta'
 }>()
 
 const emit = defineEmits<{
@@ -77,12 +77,10 @@ function onKeydown(e: KeyboardEvent) {
 
 const isMain = computed(() => props.mode === 'main')
 const isBeta = computed(() => props.mode === 'beta')
-const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : isBeta.value ? 'text-orange-400' : 'text-purple-400')
+const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : 'text-orange-400')
 const btnClass = computed(() => isMain.value
   ? 'btn-primary'
-  : isBeta.value
-    ? 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-orange-600 text-white hover:bg-orange-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
-    : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-purple-600 text-white hover:bg-purple-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
+  : 'inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm bg-orange-600 text-white hover:bg-orange-500 active:scale-95 transition-all duration-150 disabled:opacity-40 disabled:cursor-not-allowed'
 )
 
 function onBlur() {
@@ -102,15 +100,15 @@ function submit() {
   <div class="p-5 space-y-5">
     <div class="flex items-center gap-3">
       <div class="w-8 h-8 rounded-lg flex items-center justify-center"
-           :class="isMain ? 'bg-accent-cyan/10' : 'bg-purple-500/10'">
+           :class="isMain ? 'bg-accent-cyan/10' : 'bg-orange-500/10'">
         <Search class="w-4 h-4" :class="accentClass" />
       </div>
       <div>
         <h2 class="font-semibold text-white text-sm">
-          {{ isMain ? t('analysis.title') : t('analysis.titleLegacy') }}
+          {{ t('analysis.title') }}
         </h2>
         <p class="text-xs text-gray-500 mt-0.5">
-          {{ isMain ? t('analysis.subtitleMain') : t('analysis.subtitleLegacy') }}
+          {{ isMain ? t('analysis.subtitleMain') : t('analysis.subtitleBeta') }}
         </p>
       </div>
     </div>
@@ -166,7 +164,7 @@ function submit() {
           <input
             v-model.number="minDom" type="range" min="0" max="60" step="0.5"
             class="flex-1 h-2 rounded-lg appearance-none cursor-pointer"
-            :class="isMain ? 'accent-accent-cyan' : 'accent-purple-500'"
+            :class="isMain ? 'accent-accent-cyan' : 'accent-orange-500'"
           />
           <input
             v-model.number="minDom" type="number" min="0" max="100" step="0.5"

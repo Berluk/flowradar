@@ -155,9 +155,9 @@ flowradar/
 
 | Topic | File |
 |---|---|
-| Backend rules, dark pool domain, Polars patterns, testing | `.github/instructions/backend.md` |
-| Frontend rules, Vue 3, SSE, i18n, Pinia | `.github/instructions/frontend.md` |
-| Terminal rules, JetBrains gotchas, recovery commands | `.github/instructions/terminal.md` |
+| Backend rules, dark pool domain, Polars patterns, testing | `.github/instructions/backend.instructions.md` |
+| Frontend rules, Vue 3, SSE, i18n, Pinia | `.github/instructions/frontend.instructions.md` |
+| Terminal rules, JetBrains gotchas, recovery commands | `.github/instructions/terminal.instructions.md` |
 | Architecture decisions (ADRs) | `docs/adr/README.md` |
 | Migration execution plan (6 phases) | `docs/migration/django-migration-plan.md` |
 | System architecture diagrams | `docs/architecture/system-overview.md` |

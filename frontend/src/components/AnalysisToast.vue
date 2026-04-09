@@ -11,7 +11,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   ticker: string
-  mode: 'main' | 'legacy'
+  mode: 'main'
   summaryJson: string | null
   chartUrl: string | null
 }>()
@@ -111,7 +111,7 @@ onMounted(() => {
           </div>
           <div>
             <p class="text-xs opacity-60 uppercase tracking-widest font-mono">
-              {{ mode === 'main' ? 'Whale Pool' : 'Legacy' }} · Done
+              Whale Pool · Done
             </p>
             <p class="text-lg font-bold font-mono leading-tight">{{ ticker }}</p>
           </div>

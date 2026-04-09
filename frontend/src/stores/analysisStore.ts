@@ -5,7 +5,7 @@ export interface RunRecord {
   id: number
   run_at: string
   ticker: string
-  mode: 'main' | 'legacy'
+  mode: 'main' | 'beta'
   min_dom: number
   chart_path: string | null
   status: 'pending' | 'done' | 'error'
@@ -14,33 +14,25 @@ export interface RunRecord {
 
 export interface LakeStatus {
   main: { sessions: number; latest_date?: string | null }
-  legacy: { sessions: number }
 }
 
 export const useAnalysisStore = defineStore('analysis', () => {
   // Terminal output lines
   const mainLogs = ref<string[]>([])
-  const legacyLogs = ref<string[]>([])
 
   // Chart URLs
   const mainChartUrl = ref<string | null>(null)
-  const legacyChartUrl = ref<string | null>(null)
 
   // Upload terminal logs
   const mainUploadLogs = ref<string[]>([])
-  const legacyUploadLogs = ref<string[]>([])
 
   // Integrity check results (populated after every upload)
   const mainIntegrityMessages = ref<string[]>([])
   const mainIntegrityPassed = ref<boolean | null>(null)  // null = not yet run
-  const legacyIntegrityMessages = ref<string[]>([])
-  const legacyIntegrityPassed = ref<boolean | null>(null)
 
   // Running state
   const mainRunning = ref(false)
-  const legacyRunning = ref(false)
   const mainUploading = ref(false)
-  const legacyUploading = ref(false)
 
   // History
   const history = ref<RunRecord[]>([])
@@ -60,9 +52,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
   }
 
   function clearMainLogs() { mainLogs.value = [] }
-  function clearLegacyLogs() { legacyLogs.value = [] }
   function clearMainUploadLogs() { mainUploadLogs.value = []; mainIntegrityMessages.value = []; mainIntegrityPassed.value = null }
-  function clearLegacyUploadLogs() { legacyUploadLogs.value = []; legacyIntegrityMessages.value = []; legacyIntegrityPassed.value = null }
 
   async function fetchLakeStatus() {
     try {
@@ -93,16 +83,15 @@ export const useAnalysisStore = defineStore('analysis', () => {
   }
 
   return {
-    mainLogs, legacyLogs, mainUploadLogs, legacyUploadLogs,
-    mainChartUrl, legacyChartUrl,
-    mainRunning, legacyRunning,
-    mainUploading, legacyUploading,
+    mainLogs, mainUploadLogs,
+    mainChartUrl,
+    mainRunning,
+    mainUploading,
     mainIntegrityMessages, mainIntegrityPassed,
-    legacyIntegrityMessages, legacyIntegrityPassed,
     history, historyLoading,
     lakeStatus,
     aiInterpretation, aiLoading, aiError,
-    clearMainLogs, clearLegacyLogs, clearMainUploadLogs, clearLegacyUploadLogs,
+    clearMainLogs, clearMainUploadLogs,
     clearAiInterpretation,
     fetchLakeStatus, fetchHistory, deleteRun,
   }

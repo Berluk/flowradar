@@ -213,7 +213,7 @@ onMounted(handleRefresh)
     />
 
     <!-- Hero header -->
-    <HeroHeader mode="main" :ticker="_analysisTicker || undefined" :running="store.mainRunning" />
+    <HeroHeader :ticker="_analysisTicker || undefined" :running="store.mainRunning" />
 
     <!-- Refresh button -->
     <div class="flex justify-end -mt-4">
@@ -228,7 +228,6 @@ onMounted(handleRefresh)
     <LakeStatus
       v-if="store.lakeStatus"
       :main-sessions="store.lakeStatus.main.sessions"
-      :legacy-sessions="store.lakeStatus.legacy.sessions"
     />
 
     <!-- Watchlist -->

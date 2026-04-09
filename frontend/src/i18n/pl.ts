@@ -1,7 +1,6 @@
 export const pl = {
   nav: {
     whalePool: 'Whale Pool',
-    legacy: 'Legacy',
     history: 'Historia',
     guide: 'Przewodnik',
     beta: 'Beta',
@@ -57,7 +56,6 @@ export const pl = {
   },
   lakeStatus: {
     mainLake: 'Main Lake',
-    legacyLake: 'Legacy Lake',
     rowsDesc: 'wierszy ticker×dzień w',
   },
   main: {
@@ -65,17 +63,10 @@ export const pl = {
     subtitle: 'Tracker Przepływów Instytucjonalnych · Tiered CVD ($10k–$5M+) · Kierunek VWAP bloków',
     terminalTitle: 'whale_pool_feed.py — stdout',
   },
-  legacy: {
-    title: 'Whale Pool — Legacy',
-    subtitle: 'Ważone CVD v1 · Progi wartości ($10k×0.1 → $5M+×5.0) · Klasyczny kierunek Lee-Ready',
-    disclaimer: 'Silnik Legacy — używa ważonego CVD bez separacji strumienia bloków. Transakcje blokowe (average_price_trade) traktowane jako kierunek=0 (pasywny). Do sygnałów produkcyjnych używaj silnika Main.',
-    terminalTitle: 'whale_pool_feed_legacy.py — stdout',
-  },
   analysis: {
     title: 'Analiza Whale Pool',
-    titleLegacy: 'Legacy Ważone CVD',
     subtitleMain: 'Dual-stream: Intraday CVD + Kierunek VWAP bloków',
-    subtitleLegacy: 'Ważone CVD v1 — wagi wg progów wartości transakcji',
+    subtitleBeta: 'Eksperymentalne: analiza CVD z podziałem na rozmiar bloku',
     tickerLabel: 'Symbol Spółki',
     tickerPlaceholder: 'Ticker lub nazwa spółki…',
     minDomLabel: 'Min Dominacja DP',
@@ -91,7 +82,6 @@ export const pl = {
     ingestButton: 'Załaduj do Lake',
     ingestingButton: 'Ładowanie…',
     terminalTitleMain: 'lake-ingestion — stdout',
-    terminalTitleLegacy: 'lake-ingestion (legacy) — stdout',
   },
   chart: {
     flowChart: 'Wykres Przepływów',
@@ -117,7 +107,6 @@ export const pl = {
     subtitle: 'Wszystkie poprzednie analizy przechowywane w SQLite',
     filterAll: 'wszystkie',
     filterMain: 'main',
-    filterLegacy: 'legacy',
     filterTickerPlaceholder: 'Filtruj po tickerze…',
     runs: 'analiza',
     runsPlural: 'analiz',

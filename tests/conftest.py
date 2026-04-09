@@ -1,5 +1,5 @@
 """
-Shared pytest fixtures for whale_pool_feed (main) and whale_pool_feed_legacy tests.
+Shared pytest fixtures for whale_pool_feed (main) tests.
 
 All fixtures that produce raw CSV-like data or DataFrames are defined here
 so both test suites can reuse them without duplication.

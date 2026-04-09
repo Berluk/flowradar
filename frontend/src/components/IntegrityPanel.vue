@@ -8,7 +8,7 @@ const { t } = useI18n()
 const props = defineProps<{
   passed: boolean | null
   messages: string[]
-  mode: 'main' | 'legacy'
+  mode: 'main'
 }>()
 
 const expanded = ref(false)

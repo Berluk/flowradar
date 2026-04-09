@@ -20,6 +20,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 import whale_pool_feed_legacy as wpl
+
 from tests.conftest import _base_row
 
 # ===========================================================================
@@ -432,4 +433,4 @@ class TestLegacyConstants:
 # ===========================================================================
 # helper import
 # ===========================================================================
-from tests.conftest import _base_row  # noqa: E402, F811
+from tests.conftest import _base_row  # noqa: F811

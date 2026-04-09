@@ -21,7 +21,6 @@ import pytest
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAIN_LAKE = REPO_ROOT / "whale_pool_lake.parquet"
-LEGACY_LAKE = REPO_ROOT / "whale_pool_lake_legacy.parquet"
 BETA_LAKE = REPO_ROOT / "whale_pool_lake_beta.parquet"
 
 # Required columns for MAIN lake (dual-stream tiered CVD schema)
@@ -40,15 +39,6 @@ MAIN_REQUIRED_COLUMNS = [
     "DP_CVD_Intraday_t500k_2m",
     "DP_CVD_Intraday_t2m_5m",
     "DP_CVD_Intraday_t5m_plus",
-]
-
-# Required columns for LEGACY lake (weighted CVD v1 schema)
-LEGACY_REQUIRED_COLUMNS = [
-    "ticker",
-    "date",
-    "DP_Weighted_Net_CVD",
-    "DP_Weighted_Passive_Vol",
-    "DP_Total_Vol_Raw",
 ]
 
 # Required columns for BETA lake (experimental tiered CVD schema — no DP_CVD_Intraday aggregate)
@@ -184,51 +174,6 @@ class TestMainLakeDataQuality:
                 + "\n".join(f"  • {c}" for c in all_zero_tiers)
                 + "\n\nIngestion may have failed to classify trades into tiers."
             )
-
-
-# ---------------------------------------------------------------------------
-# Tests — LEGACY lake
-# ---------------------------------------------------------------------------
-@pytest.mark.integration
-class TestLegacyLakeDataQuality:
-    """Schema, duplicate, and null checks for the LEGACY whale lake."""
-
-    def test_legacy_lake_readable(self) -> None:
-        """Legacy lake file must be readable as a valid Parquet file."""
-        df = _load_lake(LEGACY_LAKE)
-        assert df is not None, f"❌ Cannot read {LEGACY_LAKE}"
-
-    def test_legacy_lake_schema_complete(self) -> None:
-        """All required legacy columns must be present."""
-        df = _load_lake(LEGACY_LAKE)
-        if df is None:
-            pytest.skip("Legacy lake not found")
-
-        missing_cols = [c for c in LEGACY_REQUIRED_COLUMNS if c not in df.columns]
-        assert not missing_cols, (
-            "❌ Missing columns in whale_pool_lake_legacy.parquet:\n"
-            + "\n".join(f"  • {c}" for c in missing_cols)
-        )
-
-    def test_legacy_lake_no_ticker_date_duplicates(self) -> None:
-        """No (ticker, date) duplicates in legacy lake."""
-        df = _load_lake(LEGACY_LAKE)
-        if df is None:
-            pytest.skip("Legacy lake not found")
-
-        dup_count = len(df) - len(df.unique(subset=["ticker", "date"]))
-        assert dup_count == 0, f"❌ {dup_count} duplicate (ticker, date) rows in legacy lake."
-
-    def test_legacy_lake_weighted_cvd_not_all_null(self) -> None:
-        """DP_Weighted_Net_CVD must have at least some non-null values."""
-        df = _load_lake(LEGACY_LAKE)
-        if df is None:
-            pytest.skip("Legacy lake not found")
-        if "DP_Weighted_Net_CVD" not in df.columns:
-            pytest.skip("Column missing")
-
-        non_null = len(df) - df["DP_Weighted_Net_CVD"].null_count()
-        assert non_null > 0, "❌ DP_Weighted_Net_CVD is entirely null in legacy lake"
 
 
 # ---------------------------------------------------------------------------

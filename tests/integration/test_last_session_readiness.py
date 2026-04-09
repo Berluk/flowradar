@@ -132,7 +132,6 @@ def _all_lake_dates() -> set[str]:
 
     lake_files = [
         REPO_ROOT / "whale_pool_lake.parquet",
-        REPO_ROOT / "whale_pool_lake_legacy.parquet",
         REPO_ROOT / "whale_pool_lake_beta.parquet",
     ]
     dates: set[str] = set()

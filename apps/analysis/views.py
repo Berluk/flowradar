@@ -23,7 +23,7 @@ from rest_framework.views import APIView
 
 from apps.analysis.models import AnalysisRun
 from apps.analysis.serializers import AnalysisRunSerializer
-from services import whale_beta_service, whale_legacy_service, whale_main_service
+from services import whale_beta_service, whale_main_service
 
 # ---------------------------------------------------------------------------
 # History CRUD — sync, DRF APIView
@@ -111,8 +111,7 @@ class HistoryDetailView(APIView):
 @method_decorator(csrf_exempt, name="dispatch")
 class AnalysisStreamView(View):
     """
-    GET /api/analysis/run/main   → SSE: main whale analysis
-    GET /api/analysis/run/legacy → SSE: legacy whale analysis
+    GET /api/analysis/run/main → SSE: main whale analysis
     """
 
     async def get(self, request, mode: str) -> StreamingHttpResponse:
@@ -121,7 +120,7 @@ class AnalysisStreamView(View):
 
         Args:
             request: Django request. Query params: ticker (required), min_dom.
-            mode (str): 'main' or 'legacy' — injected from URL pattern.
+            mode (str): Expected 'main' — injected from URL pattern.
 
         Returns:
             StreamingHttpResponse: SSE stream.
@@ -139,7 +138,7 @@ class AnalysisStreamView(View):
         except (ValueError, TypeError):
             min_dom = 15.0
 
-        service = whale_main_service if mode == "main" else whale_legacy_service
+        service = whale_main_service
 
         async def event_generator():
             run = await AnalysisRun.objects.acreate(

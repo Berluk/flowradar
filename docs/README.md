@@ -17,10 +17,13 @@ docs/
 ├── architecture/           System diagrams and overviews
 │   └── system-overview.md  As-Is and To-Be architecture (ASCII diagrams)
 │
-└── migration/              Migration execution documents
-    ├── django-migration-plan.md    ← Main plan — start here
-    ├── django-be-reference.md      ← TODO: Django/DRF patterns, SSE, conventions (write in Phase 1)
-    └── vue-fe-reference.md         ← TODO: Vue auth changes, protected routes, JWT (write in Phase 2)
+├── migration/              Migration execution documents
+│   ├── django-migration-plan.md    ← Main plan — start here
+│   ├── django-be-reference.md      ← TODO: Django/DRF patterns, SSE, conventions (write in Phase 1)
+│   └── vue-fe-reference.md         ← TODO: Vue auth changes, protected routes, token handling (write in Phase 2)
+│
+└── ai/                     AI/ML strategy and roadmap
+    └── ai-ml-roadmap.md    ← Phased ML roadmap: scorer → pipeline → specialised model
 ```
 
 ---
@@ -35,6 +38,7 @@ docs/
 | See the full 6-week migration execution plan | [migration/django-migration-plan.md](migration/django-migration-plan.md) |
 | Understand the BE conventions after migration | `migration/django-be-reference.md` *(TODO)* |
 | Understand the FE changes required | `migration/vue-fe-reference.md` *(TODO)* |
+| Understand the AI/ML roadmap (scorer, pipeline, future model) | [ai/ai-ml-roadmap.md](ai/ai-ml-roadmap.md) |
 
 ---
 

@@ -13,7 +13,7 @@ urlpatterns = [
     # ── History CRUD ──────────────────────────────────────────────────────────
     path("history", views.HistoryListView.as_view(), name="history-list"),
     path("history/<int:pk>", views.HistoryDetailView.as_view(), name="history-detail"),
-    # ── Main + Legacy analysis SSE ────────────────────────────────────────────
+    # ── Main analysis SSE ─────────────────────────────────────────────────────
     path(
         "analysis/run/<str:mode>",
         views.AnalysisStreamView.as_view(),

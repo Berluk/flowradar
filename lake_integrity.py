@@ -103,9 +103,8 @@ def run_integrity_checks(verbose: bool = True) -> tuple[bool, str]:
         print("❌ [Lake Integrity] SOME checks FAILED — see details above.")
         print("")
         print("   Common fixes:")
-        print("   • Missing CSV dates    → make build")
-        print("   • Legacy lake outdated → make buildall")
-        print("   • Schema mismatch      → make build  (rebuilds from scratch)")
+        print("   • Missing CSV dates → make build")
+        print("   • Schema mismatch    → make build  (rebuilds from scratch)")
     print("=" * 60 + "\n")
 
     return passed, output

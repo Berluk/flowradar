@@ -11,7 +11,7 @@ urlpatterns = [
     path("readiness", views.ReadinessView.as_view(), name="readiness"),
     # ── Lake status ────────────────────────────────────────────────────────────
     path("lake/status", views.LakeStatusView.as_view(), name="lake-status"),
-    # ── Lake upload (main + legacy share one view, mode injected from URL) ────
+    # ── Lake upload ──────────────────────────────────────────────────────────────────────
     path("lake/upload/<str:mode>", views.LakeUploadView.as_view(), name="lake-upload"),
     # ── Beta lake ──────────────────────────────────────────────────────────────
     path("lake/beta/status", views.BetaLakeStatusView.as_view(), name="lake-beta-status"),

@@ -17,8 +17,10 @@ Heavy Polars I/O runs via anyio.to_thread.run_sync() to avoid blocking the event
 from __future__ import annotations
 
 import csv
+import datetime
 import io
 import json
+import logging
 import os
 import re
 import tempfile
@@ -32,6 +34,10 @@ from django.views.decorators.csrf import csrf_exempt
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.analysis.models import AnalysisFeedback
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Repo root + directory constants
@@ -322,9 +328,15 @@ async def _stream_ticker(setup: dict[str, Any], locale: str):
 
     ticker = setup.get("underlying_symbol") or setup.get("ticker", "UNKNOWN")
     try:
+        full_response: list[str] = []
         async for chunk in gemini_oi_service.stream_swing_interpretation(setup, locale=locale):
+            full_response.append(chunk)
             yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
         yield f"event: done\ndata: {json.dumps({'status': 'ok', 'ticker': ticker})}\n\n"
+
+        # Save feedback record after stream completes (best-effort, non-blocking)
+        await _save_oi_feedback(setup, ai_interpretation="".join(full_response))
+
     except RuntimeError as exc:
         yield f"event: error\ndata: {exc}\n\n"
     except Exception as exc:
@@ -721,3 +733,80 @@ def _sse_response(generator) -> StreamingHttpResponse:
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"
     return response
+
+
+_OI_DP_BIAS_TO_REGIME: dict[str, str] = {
+    "BULLISH": AnalysisFeedback.REGIME_ACCUMULATION,
+    "BEARISH": AnalysisFeedback.REGIME_DISTRIBUTION,
+    "NEUTRAL": AnalysisFeedback.REGIME_NEUTRAL,
+}
+
+_OI_DP_BIAS_TO_VERDICT: dict[str, str] = {
+    "BULLISH": AnalysisFeedback.VERDICT_BULLISH,
+    "BEARISH": AnalysisFeedback.VERDICT_BEARISH,
+    "NEUTRAL": AnalysisFeedback.VERDICT_NEUTRAL,
+}
+
+
+async def _save_oi_feedback(setup: dict, ai_interpretation: str = "") -> None:
+    """
+    Creates an AnalysisFeedback record after an OI swing AI analysis completes.
+
+    Extracts regime from dark_pool_context.dp_bias_label, regime_score from
+    dp_computed_net_cvd, and scan_date from the setup dict. Stores the full
+    setup as summary_json and the Gemini response text as ai_interpretation.
+    Silently logs and returns on any error so that a persistence failure never
+    breaks the SSE stream.
+
+    Args:
+        setup (dict): Enriched OI confluence setup dict with dark_pool_context.
+        ai_interpretation (str): Full Gemini response text (joined chunks).
+    """
+    try:
+        ticker: str = (setup.get("underlying_symbol") or setup.get("ticker", "UNKNOWN")).upper()
+        dp_ctx: dict = setup.get("dark_pool_context") or {}
+        bias: str = (dp_ctx.get("dp_bias_label") or "NEUTRAL").upper()
+
+        regime = _OI_DP_BIAS_TO_REGIME.get(bias, AnalysisFeedback.REGIME_NEUTRAL)
+        ai_verdict = _OI_DP_BIAS_TO_VERDICT.get(bias, AnalysisFeedback.VERDICT_NEUTRAL)
+
+        # regime_score: normalised net CVD from dark pool context, capped at [-10, 10]
+        regime_score: float | None = None
+        raw_cvd = dp_ctx.get("dp_computed_net_cvd")
+        if raw_cvd is not None:
+            try:
+                regime_score = max(-10.0, min(10.0, float(raw_cvd) / 1_000_000))
+            except (TypeError, ValueError):
+                pass
+
+        scan_date_str: str | None = setup.get("scan_date")
+        try:
+            analysis_date = (
+                datetime.date.fromisoformat(scan_date_str)
+                if scan_date_str
+                else datetime.date.today()
+            )
+        except ValueError:
+            analysis_date = datetime.date.today()
+
+        setup_json: str | None = None
+        try:
+            setup_json = json.dumps(setup)
+        except (TypeError, ValueError):
+            pass
+
+        await AnalysisFeedback.objects.acreate(
+            ticker=ticker,
+            analysis_date=analysis_date,
+            analysis_type=AnalysisFeedback.ANALYSIS_TYPE_OI,
+            regime=regime,
+            regime_score=regime_score,
+            ai_verdict=ai_verdict,
+            ai_model=AnalysisFeedback.MODEL_GEMINI,
+            ai_interpretation=ai_interpretation or None,
+            summary_json=setup_json,
+        )
+    except Exception as exc:
+        logger.warning(
+            "AnalysisFeedback (OI) save failed for %s: %s", setup.get("underlying_symbol"), exc
+        )

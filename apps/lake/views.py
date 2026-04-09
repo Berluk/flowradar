@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.lake.readiness import check_readiness
-from services import whale_beta_service, whale_legacy_service, whale_main_service
+from services import whale_beta_service, whale_main_service
 from services.lake_ingestion import stream_all_lakes
 
 # ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ async def _handle_upload(request) -> StreamingHttpResponse:
     Validates, persists, and universally ingests an uploaded CSV.
 
     Regardless of which endpoint triggered the upload, the CSV is always
-    ingested into MAIN + LEGACY + BETA lakes via stream_all_lakes().
+    ingested into MAIN + BETA lakes via stream_all_lakes().
 
     Args:
         request: Django request with FILES['file'].
@@ -151,14 +151,14 @@ async def _handle_upload(request) -> StreamingHttpResponse:
 
 
 class LakeStatusView(APIView):
-    """GET /api/lake/status — session counts for all three lakes."""
+    """GET /api/lake/status — session counts for main and beta lakes."""
 
     def get(self, request: Request) -> Response:
         """
-        Returns session counts for main, legacy, and beta lakes.
+        Returns session counts for main and beta lakes.
 
         Returns:
-            Response: Dict with main, legacy, beta session counts.
+            Response: Dict with main and beta session counts.
         """
         return Response(
             {
@@ -166,7 +166,6 @@ class LakeStatusView(APIView):
                     "sessions": whale_main_service.get_lake_session_count(),
                     "latest_date": whale_main_service.get_lake_latest_date(),
                 },
-                "legacy": {"sessions": whale_legacy_service.get_lake_session_count()},
                 "beta": {"sessions": whale_beta_service.get_lake_session_count()},
             }
         )
@@ -174,15 +173,15 @@ class LakeStatusView(APIView):
 
 @method_decorator(csrf_exempt, name="dispatch")
 class LakeUploadView(View):
-    """POST /api/lake/upload/main|legacy — universal CSV ingestion SSE."""
+    """POST /api/lake/upload/main — universal CSV ingestion SSE."""
 
     async def post(self, request, mode: str = "main") -> StreamingHttpResponse:
         """
-        Accepts a CSV upload and ingests it into ALL three lakes.
+        Accepts a CSV upload and ingests it into MAIN + BETA lakes.
 
         Args:
             request: Django request with 'file' in FILES.
-            mode (str): Ignored — both main and legacy trigger universal ingestion.
+            mode (str): Accepted for URL compatibility, both trigger same ingestion.
 
         Returns:
             StreamingHttpResponse: SSE ingestion stream.

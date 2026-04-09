@@ -15,7 +15,7 @@ import polars as pl
 import yfinance as yf
 
 # ── Config ─────────────────────────────────────────────────────────────────────
-LAKE_FILES = ["whale_pool_lake.parquet", "whale_pool_lake_legacy.parquet"]
+LAKE_FILES = ["whale_pool_lake.parquet"]
 TOP_N = 350
 MAX_WORKERS = 8  # parallel yfinance calls
 OUTPUT_PATH = Path("scripts/ticker_meta.json")

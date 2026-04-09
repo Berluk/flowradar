@@ -7,14 +7,17 @@ All views use Django native View (async) — DRF's APIView.dispatch() is sync-on
 from __future__ import annotations
 
 import json
+import logging
 
 from django.http import JsonResponse, StreamingHttpResponse
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
-from apps.analysis.models import AnalysisRun
+from apps.analysis.models import AnalysisFeedback, AnalysisRun
 from services import gemini_service
+
+logger = logging.getLogger(__name__)
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -72,6 +75,7 @@ class AiInterpretView(View):
             return _sse_response(_err())
 
         async def event_generator():
+            full_response: list[str] = []
             try:
                 async for chunk in gemini_service.stream_ai_interpretation(
                     ticker=ticker,
@@ -81,9 +85,18 @@ class AiInterpretView(View):
                     history_snapshot=history_snapshot,
                     volume_profile_summary=volume_profile_summary,
                 ):
+                    full_response.append(chunk)
                     yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
 
                 yield f"event: done\ndata: {json.dumps({'status': 'ok', 'ticker': ticker.upper()})}\n\n"
+
+                # Save feedback record after stream completes (best-effort, non-blocking)
+                await _save_dp_feedback(
+                    ticker=ticker,
+                    summary_json_str=summary_json,
+                    ai_interpretation="".join(full_response),
+                    volume_profile=volume_profile,
+                )
 
             except RuntimeError as exc:
                 yield f"event: error\ndata: {exc}\n\n"
@@ -136,6 +149,99 @@ def _sse_response(generator) -> StreamingHttpResponse:
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"
     return response
+
+
+_REGIME_TO_VERDICT: dict[str, str] = {
+    "SWING ACCUMULATION": AnalysisFeedback.VERDICT_BULLISH,
+    "ACCUMULATION": AnalysisFeedback.VERDICT_BULLISH,
+    "SWING DISTRIBUTION": AnalysisFeedback.VERDICT_BEARISH,
+    "DISTRIBUTION": AnalysisFeedback.VERDICT_BEARISH,
+    "NEUTRAL / NOISE": AnalysisFeedback.VERDICT_NEUTRAL,
+    "NEUTRAL": AnalysisFeedback.VERDICT_NEUTRAL,
+}
+
+_REGIME_NORMALISED: dict[str, str] = {
+    "SWING ACCUMULATION": AnalysisFeedback.REGIME_ACCUMULATION,
+    "ACCUMULATION": AnalysisFeedback.REGIME_ACCUMULATION,
+    "SWING DISTRIBUTION": AnalysisFeedback.REGIME_DISTRIBUTION,
+    "DISTRIBUTION": AnalysisFeedback.REGIME_DISTRIBUTION,
+    "NEUTRAL / NOISE": AnalysisFeedback.REGIME_NEUTRAL,
+    "NEUTRAL": AnalysisFeedback.REGIME_NEUTRAL,
+}
+
+
+async def _save_dp_feedback(
+    ticker: str,
+    summary_json_str: str,
+    ai_interpretation: str = "",
+    volume_profile: dict | None = None,
+) -> None:
+    """
+    Creates an AnalysisFeedback record after a dark pool AI analysis completes.
+
+    Extracts regime, regime_score, and regime_streak from summary_json.
+    Infers ai_verdict from the regime direction.  Silently logs and returns
+    on any error so that a persistence failure never breaks the SSE stream.
+
+    Args:
+        ticker (str): Stock ticker symbol.
+        summary_json_str (str): JSON string of whale_pool_feed summary metrics.
+        ai_interpretation (str): Full Gemini response text (joined chunks).
+        volume_profile (dict | None): VolumeProfilePayload dict if sent with the request.
+    """
+    import datetime
+
+    try:
+        summary: dict = json.loads(summary_json_str) if summary_json_str else {}
+    except (json.JSONDecodeError, ValueError):
+        summary = {}
+
+    raw_regime: str = summary.get("regime", "NEUTRAL")
+    regime = _REGIME_NORMALISED.get(raw_regime, AnalysisFeedback.REGIME_NEUTRAL)
+    ai_verdict = _REGIME_TO_VERDICT.get(raw_regime, AnalysisFeedback.VERDICT_NEUTRAL)
+
+    # regime_score: cvd_block_20d normalised by dynamic_noise_floor, capped at [-10, 10]
+    regime_score: float | None = None
+    cvd_block = summary.get("cvd_block_20d")
+    noise_floor = summary.get("dynamic_noise_floor_usd")
+    if cvd_block is not None and noise_floor and float(noise_floor) > 0:
+        raw_score = float(cvd_block) / float(noise_floor)
+        regime_score = max(-10.0, min(10.0, raw_score))
+
+    regime_streak: int | None = summary.get("regime_streak_sessions")
+
+    # Determine analysis_date: use last_date from summary, else today
+    last_date_str: str | None = summary.get("last_date")
+    try:
+        analysis_date = (
+            datetime.date.fromisoformat(last_date_str) if last_date_str else datetime.date.today()
+        )
+    except ValueError:
+        analysis_date = datetime.date.today()
+
+    vp_json: str | None = None
+    if volume_profile:
+        try:
+            vp_json = json.dumps(volume_profile)
+        except (TypeError, ValueError):
+            pass
+
+    try:
+        await AnalysisFeedback.objects.acreate(
+            ticker=ticker.upper(),
+            analysis_date=analysis_date,
+            analysis_type=AnalysisFeedback.ANALYSIS_TYPE_DP,
+            regime=regime,
+            regime_score=regime_score,
+            regime_streak=regime_streak,
+            ai_verdict=ai_verdict,
+            ai_model=AnalysisFeedback.MODEL_GEMINI,
+            ai_interpretation=ai_interpretation or None,
+            summary_json=summary_json_str or None,
+            volume_profile_json=vp_json,
+        )
+    except Exception as exc:
+        logger.warning("AnalysisFeedback save failed for %s: %s", ticker, exc)
 
 
 def _build_vp_summary(vp: dict, summary_json_str: str) -> str:

@@ -4,7 +4,6 @@ import os
 
 import whale_pool_feed as wpf
 import whale_pool_feed_beta as wpf_beta
-import whale_pool_feed_legacy as wpf_legacy
 from lake_integrity import run_integrity_checks
 
 # Folder containing raw dark pool EOD CSV files
@@ -67,8 +66,7 @@ def bulk_load_all() -> None:
     """
     Loads all CSV files into ALL active lakes:
         1. whale_pool_lake.parquet          (main dual-stream)
-        2. whale_pool_lake_legacy.parquet   (legacy weighted CVD)
-        3. whale_pool_lake_beta.parquet     (beta — ADV log-scaled floor)
+        2. whale_pool_lake_beta.parquet     (beta — ADV log-scaled floor)
     Used by: make buildall
     """
     files = _get_sorted_files()
@@ -82,16 +80,13 @@ def bulk_load_all() -> None:
         print(f"⏳ [{i}/{len(files)}] {os.path.basename(file)}")
         print("=" * 50)
 
-        print("👉 Step 1/3: whale_pool_lake (dual-stream VWAP — main)...")
+        print("👉 Step 1/2: whale_pool_lake (dual-stream VWAP — main)...")
         wpf.update_data_lake(file)
 
-        print("👉 Step 2/3: whale_pool_lake_legacy (weighted CVD — legacy)...")
-        wpf_legacy.update_data_lake(file)
-
-        print("👉 Step 3/3: whale_pool_lake_beta (ADV log-scaled — beta)...")
+        print("👉 Step 2/2: whale_pool_lake_beta (ADV log-scaled — beta)...")
         wpf_beta.update_data_lake_beta(file)
 
-    print("\n✅ Bulk import complete! All 3 lakes updated.")
+    print("\n✅ Bulk import complete! All 2 lakes updated.")
     run_integrity_checks(verbose=True)
 
 
@@ -100,7 +95,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--all",
         action="store_true",
-        help="Load into ALL lakes (main + legacy + beta)",
+        help="Load into ALL lakes (main + beta)",
     )
     parser.add_argument(
         "--beta",

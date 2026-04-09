@@ -5,12 +5,12 @@ Verifies that POST /api/lake/upload/ correctly:
   - Rejects missing files with an SSE error event
   - Rejects non-CSV files with an SSE error event
   - Accepts a valid CSV and streams SSE events (log -> integrity -> done)
-  - Emits the final done event with session counts for all 3 lakes (Main/Legacy/Beta)
-  - Emits [MAIN], [LEGACY], [BETA] log events -- universal ingestion invariant
+  - Emits the final done event with session counts for both lakes (Main/Beta)
+  - Emits [MAIN], [BETA] log events -- universal ingestion invariant
   - Emits an integrity event with a pass/fail verdict
 
 Synthetic CSV uploads use a far-future date (2099-*) so they never overlap
-real data. A module-scoped autouse fixture cleans up those rows from all three
+real data. A module-scoped autouse fixture cleans up those rows from both
 Parquet lakes after the test session completes, preventing gap-detection
 false positives in test_lake_calendar_integrity.py.
 
@@ -30,7 +30,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _LAKES = [
     REPO_ROOT / "whale_pool_lake.parquet",
-    REPO_ROOT / "whale_pool_lake_legacy.parquet",
     REPO_ROOT / "whale_pool_lake_beta.parquet",
 ]
 
@@ -93,7 +92,7 @@ def _make_minimal_csv(date: str = "2099-01-01") -> bytes:
 
 def _remove_synthetic_rows_from_lakes() -> None:
     """
-    Removes all rows with dates starting with _SYNTHETIC_DATE_PREFIX from all 3 lakes
+    Removes all rows with dates starting with _SYNTHETIC_DATE_PREFIX from both lakes
     and deletes the corresponding CSV files from dark_pool_feed/.
 
     Called by the cleanup fixture after each test module run.
@@ -184,7 +183,7 @@ class TestLakeUploadEndpoint:
     async def test_upload_valid_csv_streams_done_event(self) -> None:
         """
         POST a minimal valid CSV -- stream must end with a 'done' event
-        reporting session counts for all 3 lakes: Main, Legacy, Beta.
+        reporting session counts for both lakes: Main, Beta.
         """
         csv_file = io.BytesIO(_make_minimal_csv(date="2099-01-01"))
         csv_file.name = "dp-eod-report-2099-01-01.csv"
@@ -199,20 +198,20 @@ class TestLakeUploadEndpoint:
             "Got event types: " + str([e["event"] for e in events])
         )
         done_event = next(e for e in events if e["event"] == "done")
-        for label in ("Main:", "Legacy:", "Beta:"):
+        for label in ("Main:", "Beta:"):
             assert label in done_event["data"], (
-                f"'done' event must report counts for all 3 lakes (missing '{label}').\n"
+                f"'done' event must report counts for both lakes (missing '{label}').\n"
                 f"Got: {done_event['data']}"
             )
 
     @pytest.mark.asyncio
     async def test_upload_streams_log_events_for_all_lakes(self) -> None:
         """
-        Each of the 3 lake ingestion phases must emit at least one 'log' event
-        labelled [MAIN], [LEGACY], and [BETA].
+        Each of the 2 lake ingestion phases must emit at least one 'log' event
+        labelled [MAIN] and [BETA].
 
         This is the SSE-level assertion of the universal ingestion invariant:
-        one upload must always ingest all three lakes.
+        one upload must always ingest both lakes.
         """
         csv_file = io.BytesIO(_make_minimal_csv(date="2099-01-02"))
         csv_file.name = "dp-eod-report-2099-01-02.csv"
@@ -222,7 +221,7 @@ class TestLakeUploadEndpoint:
         events = _parse_sse(raw)
 
         log_data = " ".join(e["data"] for e in events if e["event"] == "log")
-        for label in ("[MAIN]", "[LEGACY]", "[BETA]"):
+        for label in ("[MAIN]", "[BETA]"):
             assert label in log_data, (
                 f"No 'log' event with label {label} in stream -- "
                 f"universal ingestion invariant violated.\n"

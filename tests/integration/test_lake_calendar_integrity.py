@@ -24,7 +24,6 @@ import pytest
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAIN_LAKE = REPO_ROOT / "whale_pool_lake.parquet"
-LEGACY_LAKE = REPO_ROOT / "whale_pool_lake_legacy.parquet"
 BETA_LAKE = REPO_ROOT / "whale_pool_lake_beta.parquet"
 
 # Max calendar days allowed between consecutive trading sessions.
@@ -148,58 +147,6 @@ class TestMainLakeCalendar:
 
 
 @pytest.mark.integration
-class TestLegacyLakeCalendar:
-    """Verifies temporal continuity of the LEGACY whale lake."""
-
-    def test_no_suspicious_gaps_in_legacy_lake(self) -> None:
-        """No gap between consecutive sessions should exceed MAX_GAP_DAYS."""
-        dates = _sorted_unique_dates(LEGACY_LAKE)
-        if len(dates) < 2:
-            pytest.skip("Not enough dates in legacy lake (need ≥ 2)")
-
-        gaps = _find_gaps(dates)
-        if gaps:
-            report_lines = [
-                f"  • {g['from']} → {g['to']}  ({g['gap_days']} calendar days)" for g in gaps
-            ]
-            pytest.fail(
-                f"❌ {len(gaps)} suspicious gap(s) in whale_pool_lake_legacy.parquet:\n"
-                + "\n".join(report_lines)
-            )
-
-    def test_main_and_legacy_have_same_date_range(self) -> None:
-        """
-        Main and legacy lakes should cover the same trading sessions.
-        A mismatch means one lake was built with different source files.
-        """
-        main_dates = {d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE)}
-        legacy_dates = {d.isoformat() for d in _sorted_unique_dates(LEGACY_LAKE)}
-
-        only_in_main = sorted(main_dates - legacy_dates)
-        only_in_legacy = sorted(legacy_dates - main_dates)
-
-        lines = []
-        if only_in_main:
-            lines.append(
-                f"  In MAIN only ({len(only_in_main)}): "
-                + ", ".join(only_in_main[:5])
-                + ("..." if len(only_in_main) > 5 else "")
-            )
-        if only_in_legacy:
-            lines.append(
-                f"  In LEGACY only ({len(only_in_legacy)}): "
-                + ", ".join(only_in_legacy[:5])
-                + ("..." if len(only_in_legacy) > 5 else "")
-            )
-
-        assert not lines, (
-            "⚠️  Date range mismatch between main and legacy lakes:\n"
-            + "\n".join(lines)
-            + "\n\nFix: make buildall  (rebuilds both lakes from same CSV set)"
-        )
-
-
-@pytest.mark.integration
 class TestBetaLakeCalendar:
     """Verifies temporal continuity of the BETA whale lake."""
 
@@ -225,20 +172,18 @@ class TestBetaLakeCalendar:
                 + "\n\nPossibly missing CSV files. Check dark_pool_feed/ directory."
             )
 
-    def test_all_three_lakes_same_date_range(self) -> None:
+    def test_main_and_beta_have_same_date_range(self) -> None:
         """
-        Main, legacy, and beta lakes must cover the same trading sessions.
+        Main and beta lakes must cover the same trading sessions.
         A mismatch violates the universal ingestion invariant from stream_all_lakes().
         """
         main_dates = {d.isoformat() for d in _sorted_unique_dates(MAIN_LAKE)}
-        legacy_dates = {d.isoformat() for d in _sorted_unique_dates(LEGACY_LAKE)}
         beta_dates = {d.isoformat() for d in _sorted_unique_dates(BETA_LAKE)}
 
-        all_dates = main_dates | legacy_dates | beta_dates
+        all_dates = main_dates | beta_dates
         lines = []
         for label, lake_dates in [
             ("MAIN", main_dates),
-            ("LEGACY", legacy_dates),
             ("BETA", beta_dates),
         ]:
             missing_from = sorted(all_dates - lake_dates)
@@ -250,7 +195,7 @@ class TestBetaLakeCalendar:
                 )
 
         assert not lines, (
-            "⚠️  Date range mismatch across all 3 lakes — upload invariant violated:\n"
+            "⚠️  Date range mismatch across lakes — upload invariant violated:\n"
             + "\n".join(lines)
-            + "\n\nFix: make buildall  (rebuilds all 3 lakes from same CSV set)"
+            + "\n\nFix: make buildall  (rebuilds both lakes from same CSV set)"
         )

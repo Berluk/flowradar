@@ -159,7 +159,13 @@ class AnalysisStreamView(View):
             chart_rel: str | None = await anyio.to_thread.run_sync(
                 lambda: service.get_latest_chart(ticker)
             )
-            chart_url = f"/api/charts/{mode}/{os.path.basename(chart_rel)}" if chart_rel else None
+            # Append run_id as cache-buster so the browser always fetches the
+            # freshly generated PNG rather than serving a stale cached version.
+            chart_url = (
+                f"/api/charts/{mode}/{os.path.basename(chart_rel)}?t={run.pk}"
+                if chart_rel
+                else None
+            )
 
             summary_json: str | None = None
             history_snapshot: str | None = None
@@ -236,7 +242,9 @@ class BetaAnalysisStreamView(View):
             chart_rel: str | None = await anyio.to_thread.run_sync(
                 lambda: whale_beta_service.get_latest_chart(ticker)
             )
-            chart_url = f"/api/charts/beta/{os.path.basename(chart_rel)}" if chart_rel else None
+            chart_url = (
+                f"/api/charts/beta/{os.path.basename(chart_rel)}?t={run.pk}" if chart_rel else None
+            )
             audit_json: str | None = await anyio.to_thread.run_sync(
                 whale_beta_service.get_last_audit_json
             )

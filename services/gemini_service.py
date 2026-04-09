@@ -224,13 +224,20 @@ def _build_prompt(
         )
 
     # --- volume profile section (WHERE institutions traded, not just HOW MUCH) ---
-    vp_section = ""
+    vp_section: str
     if volume_profile_summary and volume_profile_summary.strip():
         vp_section = (
             f"\n### Dark Pool Volume Profile — WHERE institutions traded (last 30 days):\n"
             f"```\n{volume_profile_summary.strip()}\n```\n"
             f"\n> Cross-reference the POC against the CVD direction from the summary above. "
             f"Apply the cross-referencing rules from your system instructions.\n"
+        )
+    else:
+        vp_section = (
+            "\n> **Note:** Dark Pool Volume Profile (VAP / POC) data is not available for this "
+            "ticker in the current dataset. Do not reference POC, concentration nodes, or "
+            "VAP levels in your analysis. Base your interpretation solely on CVD dynamics, "
+            "block flow data, and the historical snapshot.\n"
         )
 
     prompt = (
@@ -241,8 +248,9 @@ def _build_prompt(
         f"### Key terminal lines (filtered signals only):\n"
         f"```\n{logs_section}\n```\n\n"
         "Analyse all data sections above and provide a concise interpretation for the investor. "
-        "If the Volume Profile section is present, explicitly address the relationship "
-        "between the POC and the current CVD regime."
+        "If Volume Profile data is present, explicitly address the relationship between the POC "
+        "and the current CVD regime. If VP data is absent (see note above), do not speculate "
+        "about price levels or support/resistance zones — focus purely on CVD and block flow."
     )
     if is_opex_week:
         prompt += _OPEX_WEEK_BLOCK

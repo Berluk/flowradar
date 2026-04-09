@@ -165,11 +165,16 @@ def csv_average_price_trade(tmp_csv_path):
 
 @pytest.fixture()
 def csv_derivative_priced(tmp_csv_path):
-    """derivative_priced trade — must land in BLOCK stream."""
+    """derivative_priced trade — must land in BLOCK stream.
+
+    Uses a fake ticker (ZZTEST) so Yahoo Finance returns no data and the
+    consolidated-VWAP fallback (DP-only VWAP) is used — making the test
+    deterministic regardless of real market prices.
+    """
     return tmp_csv_path(
         [
             _base_row(
-                ticker="NVDA",
+                ticker="ZZTEST",
                 price="120.00",
                 size="3000",
                 premium="360000.00",
@@ -177,7 +182,7 @@ def csv_derivative_priced(tmp_csv_path):
                 nbbo_ask="120.10",
             ),
             _base_row(
-                ticker="NVDA",
+                ticker="ZZTEST",
                 price="121.00",
                 size="500",
                 premium="60500.00",

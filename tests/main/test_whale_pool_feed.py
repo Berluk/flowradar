@@ -122,24 +122,30 @@ class TestUpdateDataLakeStreamClassification:
                 assert df[f"DP_CVD_Intraday_{name}"][0] == 0.0
             assert df["DP_CVD_Block"][0] == 0.0
 
-    def test_average_price_trade_lands_in_block_cvd_not_tiers(
+    def test_average_price_trade_neutral_stream_zero_block_cvd(
         self, csv_average_price_trade, tmp_path
     ):
-        """average_price_trade → BLOCK stream → contributes to DP_CVD_Block, NOT tier columns."""
+        """average_price_trade → NEUTRAL stream (audit fix #1 pre-req).
+
+        Price ≈ VWAP by settlement definition — direction is undefined.
+        Volume counted in DP_Total_Vol_Raw; DP_CVD_Block must be 0.
+        """
         lake = str(tmp_path / "lake.parquet")
         wpf.update_data_lake(csv_average_price_trade, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "NOW")
         assert len(df) == 1
-        assert df["DP_CVD_Block"][0] != 0.0
+        assert df["DP_CVD_Block"][0] == 0.0
+        # Volume IS counted (trade was not excluded)
+        assert df["DP_Total_Vol_Raw"][0] > 0
 
-    def test_average_price_trade_below_vwap_is_negative_block_cvd(
+    def test_average_price_trade_does_not_contribute_to_tiers(
         self, csv_average_price_trade, tmp_path
     ):
-        """VWAP=110, block price=109 < VWAP → DP_CVD_Block < 0 (distribution)."""
+        """average_price_trade → NEUTRAL stream → no tier CVD contribution."""
         lake = str(tmp_path / "lake.parquet")
         wpf.update_data_lake(csv_average_price_trade, lake)
         df = pl.read_parquet(lake).filter(pl.col("ticker") == "NOW")
-        assert df["DP_CVD_Block"][0] < 0
+        assert self._sum_tiers_above(df, 0) == 0.0
 
     def test_sold_out_of_sequence_excluded_from_all(self, csv_oos_excluded, tmp_path):
         """sold_out_of_sequence → EXCLUDE stream → zero everywhere."""
@@ -178,7 +184,7 @@ class TestUpdateDataLakeStreamClassification:
         """derivative_priced → BLOCK stream → non-zero DP_CVD_Block."""
         lake = str(tmp_path / "lake.parquet")
         wpf.update_data_lake(csv_derivative_priced, lake)
-        df = pl.read_parquet(lake).filter(pl.col("ticker") == "NVDA")
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "ZZTEST")
         assert df["DP_CVD_Block"][0] > 0
 
     def test_block_buy_sell_vol_non_negative(self, csv_whale_block, tmp_path):
@@ -629,8 +635,14 @@ class TestConstants:
             lo_next, _, _ = wpf.TIER_BOUNDARIES[i + 1]
             assert hi == lo_next
 
-    def test_block_sale_cond_includes_average_price_trade(self):
-        assert "average_price_trade" in wpf.BLOCK_SALE_COND
+    def test_average_price_trade_in_neutral_vol_only(self):
+        """average_price_trade must be in NEUTRAL_VOL_ONLY, not BLOCK_SALE_COND.
+
+        Audit fix #1 pre-req: price ≈ VWAP by settlement definition — direction
+        is undefined so it must not contribute to block CVD.
+        """
+        assert "average_price_trade" in wpf.NEUTRAL_VOL_ONLY
+        assert "average_price_trade" not in wpf.BLOCK_SALE_COND
 
     def test_exclude_always_includes_oos(self):
         assert "sold_out_of_sequence" in wpf.EXCLUDE_ALWAYS

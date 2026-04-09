@@ -69,8 +69,12 @@ TIER_BOUNDARIES = [
 ]
 TIER_HARD_FLOOR_USD = 10_000
 
+# AVERAGEPRICETRADE = daily-VWAP settlement mechanism: direction signal is noise.
+# Counted in DP_Total_Vol_Raw and DP_Whale_Trade_Count; contributes zero CVD.
+NEUTRAL_VOL_ONLY = [
+    "average_price_trade",  # VWAP settlement — volume counted, direction undefined
+]
 BLOCK_SALE_COND = [
-    "average_price_trade",
     "contingent_trade",
 ]
 BLOCK_TRADE_CODES = [
@@ -533,6 +537,8 @@ def update_data_lake_beta(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> 
                 | pl.col("sale_cond_codes").is_in(EXCLUDE_ALWAYS)
             )
             .then(pl.lit("EXCLUDE"))
+            .when(pl.col("sale_cond_codes").is_in(NEUTRAL_VOL_ONLY))
+            .then(pl.lit("NEUTRAL"))
             .when(
                 pl.col("sale_cond_codes").is_in(BLOCK_SALE_COND)
                 | pl.col("trade_code").is_in(BLOCK_TRADE_CODES)
@@ -633,7 +639,7 @@ def update_data_lake_beta(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> 
             pl.col("size").cast(pl.Int64).sum().alias("DP_Total_Vol_Raw"),
             pl.col("cvd_block").sum().alias("DP_CVD_Block"),
             pl.col("passive_size").sum().alias("DP_Weighted_Passive_Vol"),
-            ((pl.col("stream") == "BLOCK") & (pl.col("trade_value") >= 5_000_000))
+            (pl.col("stream").is_in(["BLOCK", "NEUTRAL"]) & (pl.col("trade_value") >= 5_000_000))
             .sum()
             .alias("DP_Whale_Trade_Count"),
             pl.col("size")
@@ -1294,9 +1300,7 @@ def plot_whale_cvd_beta(df: pd.DataFrame, ticker: str) -> None:
             from whale_pool_feed import _draw_vp_panel
 
             _current_price = float(df["Price"].iloc[-1]) if not df.empty else None
-            _draw_vp_panel(
-                ax_vp, vp_bars, vp_poc, bucket=1.0, price_ax=ax1_r, current_price=_current_price
-            )
+            _draw_vp_panel(ax_vp, vp_bars, vp_poc, bucket=1.0, current_price=_current_price)
 
         os.makedirs(CHARTS_DIR, exist_ok=True)
         current_time = datetime.datetime.now().strftime("%Y-%m-%d")

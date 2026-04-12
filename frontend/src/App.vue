@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Activity,
+  Bot,
   History,
   Waves,
   BookOpen,
@@ -77,6 +78,13 @@ const tabs = [
     icon: BookOpen,
     accent: "text-emerald-400",
   },
+  {
+    name: "assistant",
+    labelKey: "nav.assistant",
+    path: "/assistant",
+    icon: Bot,
+    accent: "text-violet-400",
+  },
 ];
 
 function isActive(path: string) {
@@ -95,7 +103,9 @@ async function handleLogout() {
       class="sticky top-0 z-40 bg-surface-800/90 backdrop-blur-md border-b border-border-subtle"
     >
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid grid-cols-[auto_1fr_auto] items-center h-14 gap-x-2 lg:gap-x-4">
+        <div
+          class="grid grid-cols-[auto_1fr_auto] items-center h-14 gap-x-2 lg:gap-x-4"
+        >
           <!-- Logo -->
           <div class="flex items-center gap-2.5 shrink-0">
             <div
@@ -114,22 +124,35 @@ async function handleLogout() {
           <!-- Tabs (only when authenticated) -->
           <div
             v-if="authStore.isAuthenticated"
-            class="flex gap-0.5 lg:gap-1 min-w-0 overflow-x-auto scrollbar-none"
+            class="flex gap-0.5 lg:gap-1 min-w-0"
           >
-            <button
+            <div
               v-for="tab in tabs"
               :key="tab.name"
-              class="nav-tab shrink-0"
-              :class="{ active: isActive(tab.path) }"
-              @click="router.push(tab.path)"
+              class="relative group shrink-0"
             >
-              <component
-                :is="tab.icon"
-                class="w-4 h-4"
-                :class="isActive(tab.path) ? tab.accent : ''"
-              />
-              <span class="hidden xl:inline">{{ t(tab.labelKey) }}</span>
-            </button>
+              <button
+                class="nav-tab"
+                :class="{ active: isActive(tab.path) }"
+                @click="router.push(tab.path)"
+              >
+                <component
+                  :is="tab.icon"
+                  class="w-4 h-4"
+                  :class="isActive(tab.path) ? tab.accent : ''"
+                />
+              </button>
+              <!-- Tooltip -->
+              <div
+                class="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2
+                       px-2 py-1 rounded-md bg-surface-700 border border-border-subtle
+                       text-xs text-gray-300 whitespace-nowrap shadow-lg
+                       opacity-0 group-hover:opacity-100 transition-opacity delay-300 duration-150 z-50"
+              >
+                {{ t(tab.labelKey) }}
+                <div class="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-surface-700 border-l border-t border-border-subtle rotate-45" />
+              </div>
+            </div>
           </div>
           <div v-else />
 

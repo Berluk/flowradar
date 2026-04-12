@@ -85,16 +85,20 @@ class AnalysisFeedback(models.Model):
 
     MODEL_GEMINI = "gemini"
     MODEL_LOCAL = "local-llm"
+    MODEL_CLAUDE = "claude"
     MODEL_CHOICES = [
         (MODEL_GEMINI, "Gemini"),
         (MODEL_LOCAL, "Local LLM"),
+        (MODEL_CLAUDE, "Claude"),
     ]
 
     ANALYSIS_TYPE_DP = "dark_pool"
     ANALYSIS_TYPE_OI = "oi_swing"
+    ANALYSIS_TYPE_ASSISTANT = "assistant"
     ANALYSIS_TYPE_CHOICES = [
         (ANALYSIS_TYPE_DP, "Dark Pool"),
         (ANALYSIS_TYPE_OI, "OI Swing"),
+        (ANALYSIS_TYPE_ASSISTANT, "Assistant"),
     ]
 
     # Core identification

@@ -8,13 +8,14 @@ import { useI18n } from 'vue-i18n'
 import {
   BookOpen, TrendingUp, TrendingDown, Activity, BarChart2,
   Layers, AlertTriangle, CheckCircle, Minus, ChevronDown, ChevronUp,
-  Info, Zap, Fish, Eye, Filter, Database
+  Info, Zap, Fish, Eye, Filter, Database, Bot, MessageSquare, BriefcaseBusiness
 } from 'lucide-vue-next'
 
 const { locale } = useI18n()
 
 // ── Collapsible sections ──────────────────────────────────────────────────────
 const open = ref<Record<string, boolean>>({
+  assistant: false,
   workflow: true,
   summary: true,
   divergence: false,
@@ -595,6 +596,300 @@ const t = (en: string, pl: string) => locale.value === 'pl' ? pl : en
             <p class="text-xs text-gray-400 leading-relaxed">{{ locale === 'pl' ? tip.pl : tip.en }}</p>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 8: Portfolio Assistant ──────────────────────────────────── -->
+    <div class="panel overflow-hidden">
+      <button class="w-full flex items-center justify-between px-5 py-4 hover:bg-surface-700/30 transition-colors" @click="toggle('assistant')">
+        <div class="flex items-center gap-3">
+          <Bot class="w-5 h-5 text-violet-400" />
+          <span class="font-semibold text-white">{{ t('Portfolio Assistant (Claude AI)', 'Asystent Portfelowy (Claude AI)') }}</span>
+          <span class="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400 text-xs font-semibold border border-violet-500/25">
+            {{ t('NEW', 'NOWOŚĆ') }}
+          </span>
+        </div>
+        <component :is="open.assistant ? ChevronUp : ChevronDown" class="w-4 h-4 text-gray-500" />
+      </button>
+      <div v-if="open.assistant" class="px-5 pb-6 space-y-5 border-t border-border-subtle pt-5">
+
+        <!-- Intro -->
+        <p class="text-sm text-gray-400">
+          {{ t(
+            'The Portfolio Assistant is a conversational AI analyst powered by Claude. It automatically fetches dark pool data for your tracked positions and provides structured, data-grounded analysis in real time.',
+            'Asystent Portfelowy to konwersacyjny analityk AI oparty na Claude. Automatycznie pobiera dane dark pool dla Twoich pozycji i dostarcza ustrukturyzowaną, opartą na danych analizę w czasie rzeczywistym.'
+          ) }}
+        </p>
+
+        <!-- How to start -->
+        <div class="space-y-3">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('How to start', 'Jak zacząć') }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <BriefcaseBusiness class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('1 · Add positions', '1 · Dodaj pozycje') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'Click Portfolio (top right) → add each ticker with quantity and average cost. This defines the universe the AI has data for.',
+                  'Kliknij Portfel (prawy górny róg) → dodaj każdy ticker z ilością i średnim kosztem. To definiuje universe danych dostępnych dla AI.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <MessageSquare class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('2 · Ask anything', '2 · Pytaj o co chcesz') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'No need to run Whale Pool analysis first — the assistant fetches the last 20 sessions of CVD and VAP/POC automatically on every message.',
+                  'Nie musisz najpierw uruchamiać analizy Whale Pool — asystent automatycznie pobiera ostatnie 20 sesji CVD i VAP/POC przy każdej wiadomości.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <Bot class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('3 · Follow up', '3 · Kontynuuj rozmowę') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'The assistant builds on the conversation — follow-up questions are understood in context. No need to repeat the ticker or re-explain the setup.',
+                  'Asystent buduje na kontekście rozmowy — pytania uzupełniające są rozumiane w kontekście. Nie musisz powtarzać tickera ani tłumaczyć setupu od nowa.'
+                ) }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Context sources -->
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('What Claude sees automatically', 'Co Claude widzi automatycznie') }}</p>
+          <div class="divide-y divide-border-subtle border border-border-subtle rounded-xl overflow-hidden">
+            <div v-for="source in [
+              { icon: Database, color: 'text-accent-cyan', bg: 'bg-accent-cyan/10',
+                en: 'Dark pool CVD · last 20 sessions per portfolio ticker (dp_vol_raw, cvd_block, net_cvd, whale count, block bias)',
+                pl: 'CVD dark pool · ostatnie 20 sesji per ticker z portfela (dp_vol_raw, cvd_block, net_cvd, whale count, block bias)' },
+              { icon: BarChart2, color: 'text-emerald-400', bg: 'bg-emerald-500/10',
+                en: 'Volume Profile (VAP/POC) · last 30 trading days · point of control + top-5 concentration nodes per ticker',
+                pl: 'Volume Profile (VAP/POC) · ostatnie 30 dni · punkt kontroli + 5 węzłów koncentracji wolumenu per ticker' },
+              { icon: Activity, color: 'text-amber-400', bg: 'bg-amber-500/10',
+                en: 'Recent AI analysis runs · last 3 Gemini/AI analyses for your tickers (regime verdict, truncated to 600 chars each)',
+                pl: 'Ostatnie analizy AI · ostatnie 3 analizy Gemini/AI dla Twoich tickerów (werdykt reżimu, skrócony do 600 znaków)' },
+              { icon: BriefcaseBusiness, color: 'text-violet-400', bg: 'bg-violet-500/10',
+                en: 'Your portfolio positions · ticker, quantity, avg cost, position type (long/short), open date',
+                pl: 'Twoje pozycje portfelowe · ticker, ilość, średni koszt, typ pozycji (long/short), data otwarcia' },
+            ]" :key="source.en"
+              class="flex items-start gap-3 px-4 py-3 hover:bg-surface-700/20"
+            >
+              <div class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5" :class="source.bg">
+                <component :is="source.icon" class="w-3.5 h-3.5" :class="source.color" />
+              </div>
+              <p class="text-xs text-gray-300 leading-relaxed">{{ locale === 'pl' ? source.pl : source.en }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Models -->
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('Models', 'Modele') }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-surface-700/40 rounded-xl p-4 space-y-1 border border-border-subtle">
+              <p class="font-semibold text-white text-sm">{{ t('Quick (Sonnet)', 'Szybki (Sonnet)') }}</p>
+              <p class="font-mono text-xs text-gray-500">claude-sonnet-4-6</p>
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t(
+                  'Default model. Fast responses (~5–10 seconds). Suitable for most questions — CVD reads, regime checks, follow-ups.',
+                  'Domyślny model. Szybkie odpowiedzi (~5–10 sekund). Odpowiedni do większości pytań — odczyt CVD, sprawdzenie reżimu, pytania uzupełniające.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/40 rounded-xl p-4 space-y-1 border border-border-subtle">
+              <p class="font-semibold text-white text-sm">{{ t('Deep (Opus)', 'Głęboki (Opus)') }}</p>
+              <p class="font-mono text-xs text-gray-500">claude-opus-4-6</p>
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t(
+                  'Most intelligent model. Slower (~20–40 seconds). Use for complex multi-ticker reads, contradiction resolution, full position analysis.',
+                  'Najbardziej inteligentny model. Wolniejszy (~20–40 sekund). Używaj do złożonych analiz wielu tickerów, rozwiązywania sprzeczności, pełnej analizy pozycji.'
+                ) }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Limits & tips -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="flex items-start gap-3 p-3 rounded-xl bg-amber-900/20 border border-amber-700/25">
+            <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div class="text-xs text-gray-400 space-y-1">
+              <p class="font-semibold text-amber-400">{{ t('Scope limit', 'Ograniczenie zakresu') }}</p>
+              <p>{{ t(
+                'Data context is limited to tickers in your portfolio. If you ask about AAPL but it\'s not in the Portfolio Manager, Claude has no dark pool data for it.',
+                'Kontekst danych ograniczony jest do tickerów z Twojego portfela. Jeśli zapytasz o AAPL ale nie ma go w Portfolio Managerze, Claude nie ma dla niego danych dark pool.'
+              ) }}</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 p-3 rounded-xl bg-surface-700/40 border border-border-subtle">
+            <Info class="w-4 h-4 text-gray-500 shrink-0 mt-0.5" />
+            <div class="text-xs text-gray-400 space-y-1">
+              <p class="font-semibold text-gray-300">{{ t('Limits', 'Limity') }}</p>
+              <p>{{ t(
+                '20 requests / hour · messages max 4000 characters · session history: last 50 turns',
+                '20 zapytań / godzinę · maksymalnie 4000 znaków na wiadomość · historia sesji: ostatnie 50 wiadomości'
+              ) }}</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── SECTION 8: Portfolio Assistant ────────────────────────────────────── -->
+    <div class="panel overflow-hidden">
+      <button class="w-full flex items-center justify-between px-5 py-4 hover:bg-surface-700/30 transition-colors" @click="toggle('assistant')">
+        <div class="flex items-center gap-3">
+          <Bot class="w-5 h-5 text-violet-400" />
+          <span class="font-semibold text-white">{{ t('Portfolio Assistant (Claude AI)', 'Asystent Portfelowy (Claude AI)') }}</span>
+          <span class="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400 text-xs font-semibold border border-violet-500/25">
+            {{ t('NEW', 'NOWOŚĆ') }}
+          </span>
+        </div>
+        <component :is="open.assistant ? ChevronUp : ChevronDown" class="w-4 h-4 text-gray-500" />
+      </button>
+      <div v-if="open.assistant" class="px-5 pb-6 space-y-5 border-t border-border-subtle pt-5">
+
+        <!-- Intro -->
+        <p class="text-sm text-gray-400">
+          {{ t(
+            'The Portfolio Assistant is a conversational AI analyst powered by Claude. It automatically fetches dark pool data for your tracked positions and provides structured, data-grounded analysis in real time.',
+            'Asystent Portfelowy to konwersacyjny analityk AI oparty na Claude. Automatycznie pobiera dane dark pool dla Twoich pozycji i dostarcza ustrukturyzowaną, opartą na danych analizę w czasie rzeczywistym.'
+          ) }}
+        </p>
+
+        <!-- How to start -->
+        <div class="space-y-3">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('How to start', 'Jak zacząć') }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <BriefcaseBusiness class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('1 · Add positions', '1 · Dodaj pozycje') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'Click Portfolio (top right) → add each ticker with quantity and average cost. This defines the universe the AI has data for.',
+                  'Kliknij Portfel (prawy górny róg) → dodaj każdy ticker z ilością i średnim kosztem. To definiuje universe danych dostępnych dla AI.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <MessageSquare class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('2 · Ask anything', '2 · Pytaj o co chcesz') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'No need to run Whale Pool analysis first — the assistant fetches the last 20 sessions of CVD and VAP/POC automatically on every message.',
+                  'Nie musisz najpierw uruchamiać analizy Whale Pool — asystent automatycznie pobiera ostatnie 20 sesji CVD i VAP/POC przy każdej wiadomości.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/50 rounded-xl p-4 space-y-2">
+              <div class="w-8 h-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+                <Bot class="w-4 h-4 text-violet-400" />
+              </div>
+              <p class="font-semibold text-white text-sm">{{ t('3 · Follow up', '3 · Kontynuuj rozmowę') }}</p>
+              <p class="text-xs text-gray-500">
+                {{ t(
+                  'The assistant builds on the conversation — follow-up questions are understood in context. No need to repeat the ticker or re-explain the setup.',
+                  'Asystent buduje na kontekście rozmowy — pytania uzupełniające są rozumiane w kontekście. Nie musisz powtarzać tickera ani tłumaczyć setupu od nowa.'
+                ) }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Context sources -->
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('What Claude sees automatically', 'Co Claude widzi automatycznie') }}</p>
+          <div class="divide-y divide-border-subtle border border-border-subtle rounded-xl overflow-hidden">
+            <div v-for="source in [
+              { icon: Database, color: 'text-accent-cyan', bg: 'bg-accent-cyan/10',
+                en: 'Dark pool CVD · last 20 sessions per portfolio ticker (raw volume, block CVD, net CVD, whale count, block bias)',
+                pl: 'CVD dark pool · ostatnie 20 sesji per ticker z portfela (wolumen raw, block CVD, net CVD, whale count, block bias)' },
+              { icon: BarChart2, color: 'text-emerald-400', bg: 'bg-emerald-500/10',
+                en: 'Volume Profile (VAP/POC) · last 30 trading days · point of control + top-5 concentration nodes per ticker',
+                pl: 'Volume Profile (VAP/POC) · ostatnie 30 dni · punkt kontroli + 5 węzłów koncentracji wolumenu per ticker' },
+              { icon: Activity, color: 'text-amber-400', bg: 'bg-amber-500/10',
+                en: 'Recent AI analysis runs · last 3 Gemini/AI analyses for your tickers (regime verdict, truncated to 600 chars each)',
+                pl: 'Ostatnie analizy AI · ostatnie 3 analizy Gemini/AI dla Twoich tickerów (werdykt reżimu, skrócony do 600 znaków)' },
+              { icon: BriefcaseBusiness, color: 'text-violet-400', bg: 'bg-violet-500/10',
+                en: 'Your portfolio positions · ticker, quantity, avg cost, position type (long/short), open date',
+                pl: 'Twoje pozycje portfelowe · ticker, ilość, średni koszt, typ pozycji (long/short), data otwarcia' },
+            ]" :key="source.en"
+              class="flex items-start gap-3 px-4 py-3 hover:bg-surface-700/20"
+            >
+              <div class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5" :class="source.bg">
+                <component :is="source.icon" class="w-3.5 h-3.5" :class="source.color" />
+              </div>
+              <p class="text-xs text-gray-300 leading-relaxed">{{ locale === 'pl' ? source.pl : source.en }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Models -->
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ t('Models', 'Modele') }}</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-surface-700/40 rounded-xl p-4 space-y-1 border border-border-subtle">
+              <p class="font-semibold text-white text-sm">{{ t('Quick (Sonnet)', 'Szybki (Sonnet)') }}</p>
+              <p class="font-mono text-xs text-gray-500">claude-sonnet-4-6</p>
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t(
+                  'Default model. Fast responses (~5–10 seconds). Suitable for most questions — CVD reads, regime checks, follow-ups.',
+                  'Domyślny model. Szybkie odpowiedzi (~5–10 sekund). Odpowiedni do większości pytań — odczyt CVD, sprawdzenie reżimu, pytania uzupełniające.'
+                ) }}
+              </p>
+            </div>
+            <div class="bg-surface-700/40 rounded-xl p-4 space-y-1 border border-border-subtle">
+              <p class="font-semibold text-white text-sm">{{ t('Deep (Opus)', 'Głęboki (Opus)') }}</p>
+              <p class="font-mono text-xs text-gray-500">claude-opus-4-6</p>
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t(
+                  'Most intelligent model. Slower (~20–40 seconds). Use for complex multi-ticker reads, contradiction resolution, full position analysis.',
+                  'Najbardziej inteligentny model. Wolniejszy (~20–40 sekund). Używaj do złożonych analiz wielu tickerów, rozwiązywania sprzeczności, pełnej analizy pozycji.'
+                ) }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Limits & tips -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="flex items-start gap-3 p-3 rounded-xl bg-amber-900/20 border border-amber-700/25">
+            <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div class="text-xs text-gray-400 space-y-1">
+              <p class="font-semibold text-amber-400">{{ t('Scope limit', 'Ograniczenie zakresu') }}</p>
+              <p>{{ t(
+                "Data context is limited to tickers in your portfolio. If you ask about AAPL but it's not in the Portfolio Manager, Claude has no dark pool data for it.",
+                'Kontekst danych ograniczony jest do tickerów z Twojego portfela. Jeśli zapytasz o AAPL ale nie ma go w Portfolio Managerze, Claude nie ma dla niego danych dark pool.'
+              ) }}</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-3 p-3 rounded-xl bg-surface-700/40 border border-border-subtle">
+            <Info class="w-4 h-4 text-gray-500 shrink-0 mt-0.5" />
+            <div class="text-xs text-gray-400 space-y-1">
+              <p class="font-semibold text-gray-300">{{ t('Limits', 'Limity') }}</p>
+              <p>{{ t(
+                '20 requests / hour · messages max 4000 characters · session history: last 50 turns',
+                '20 zapytań / godzinę · maksymalnie 4000 znaków na wiadomość · historia sesji: ostatnie 50 wiadomości'
+              ) }}</p>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
 

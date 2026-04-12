@@ -5,6 +5,8 @@ import HistoryView from '../views/HistoryView.vue'
 import GuideView from '../views/GuideView.vue'
 import BetaView from '../views/BetaView.vue'
 import SwingView from '../views/SwingView.vue'
+import AssistantView from '../views/AssistantView.vue'
+import ChatHistoryView from '../views/ChatHistoryView.vue'
 import LoginView from '../views/LoginView.vue'
 import RegisterView from '../views/RegisterView.vue'
 
@@ -21,6 +23,8 @@ const router = createRouter({
     { path: '/history', component: HistoryView, meta: { requiresAuth: true } },
     { path: '/guide', component: GuideView, meta: { requiresAuth: true } },
     { path: '/swing', component: SwingView, meta: { requiresAuth: true } },
+    { path: '/assistant', component: AssistantView, meta: { requiresAuth: true } },
+    { path: '/chat-history', component: ChatHistoryView, meta: { requiresAuth: true } },
   ],
 })
 

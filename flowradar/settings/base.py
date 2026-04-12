@@ -59,6 +59,7 @@ LOCAL_APPS = [
     "apps.market",
     "apps.ai",
     "apps.oi_swing",
+    "apps.assistant",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -203,3 +204,8 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50 MB
 
 # ── Primary key type ──────────────────────────────────────────────────────────
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ── Anthropic API ─────────────────────────────────────────────────────────────
+# Used by services/portfolio_assistant_service.py — Portfolio AI assistant
+# Read at call-site via os.getenv("ANTHROPIC_API_KEY") — not exposed in code
+ANTHROPIC_API_KEY: str = env("ANTHROPIC_API_KEY", default="")

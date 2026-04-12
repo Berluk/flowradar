@@ -121,8 +121,7 @@ export const useAuthStore = defineStore('auth', () => {
       return false
     }
     const data = await res.json()
-    accessToken.value = data.access
-    localStorage.setItem('fr_access', data.access)
+    _setTokens(data.access, data.refresh ?? refreshToken.value!)
     return true
   }
 

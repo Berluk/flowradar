@@ -12,10 +12,12 @@ Environment variables required:
 from __future__ import annotations
 
 import asyncio
+import glob
 import os
 import re
 from collections.abc import AsyncGenerator
 from datetime import date
+from pathlib import Path
 
 from google import genai
 from google.genai import types as genai_types
@@ -27,6 +29,27 @@ from opex_calendar import get_opex_context
 # ---------------------------------------------------------------------------
 
 _DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
+
+_CHARTS_DIR = Path(__file__).resolve().parent.parent / "charts_whale"
+
+
+def _find_latest_chart(ticker: str) -> Path | None:
+    """Returns the path of the most recent whale-pool chart PNG for *ticker*.
+
+    Scans ``charts_whale/`` for files matching ``{TICKER}_WHALE_CVD_*.png``
+    and returns the lexicographically last match (ISO-date suffix guarantees
+    chronological order). Returns ``None`` if no chart exists yet.
+
+    Args:
+        ticker (str): Upper-case stock ticker symbol.
+
+    Returns:
+        Path | None: Absolute path to the PNG file, or None if not found.
+    """
+    pattern = str(_CHARTS_DIR / f"{ticker.upper()}_WHALE_CVD_*.png")
+    matches = sorted(glob.glob(pattern))
+    return Path(matches[-1]) if matches else None
+
 
 # Hard timeout for the Gemini streaming call (seconds).
 # Prevents indefinite hangs when a preview model stops responding.
@@ -91,10 +114,61 @@ _SYSTEM_PROMPT = (
     "bearish setup. Contradictions (e.g. ACCUMULATION but POC above price) require explanation.\n"
     "4. Passive vol + POC: high `passive_vol_20d` concentrated near the POC suggests "
     "stealth absorption at that level — institutions are defending a price zone quietly.\n\n"
+    "## How the engine works (read before interpreting any metric)\n"
+    "The data you receive is produced by a proprietary two-stream CVD engine run on US dark pool EOD reports.\n\n"
+    "**1. Two CVD streams — not one**\n"
+    "- **Intraday CVD**: prints that cross with a directional signal via hybrid Lee-Ready (NBBO midpoint comparison). "
+    "Only prints at or above the dynamic noise floor contribute (see below). Weighted at **0.4×** in the combined "
+    "signal — Lee-Ready on EOD data achieves ~60–70% directional accuracy, so this stream is intentionally subordinate.\n"
+    "- **Block CVD**: prints flagged as `derivative_priced` (options-linked equity legs) or recorded via contingent-trade "
+    "mechanisms. Direction assigned by comparing the reported price vs the session consolidated typical price (High+Low+Close)/3 "
+    "— proxy for VWAP. Weight: **1.0×**. No minimum size threshold; a $500k VWAP block is always a real signal.\n"
+    "- **Combined**: `DP_Weighted_Net_CVD = 0.4 × Intraday CVD + Block CVD`. This is the primary directional metric "
+    "reflected in `net_cvd`, `cvd_combined_20d`, and the regime classifier.\n"
+    "- **`average_price_trade` (VWAP settlement)**: broker executes all day and reports one aggregate print at close. "
+    "These prints count toward `dp_vol_raw` and whale count, but contribute **zero CVD** — "
+    "price ≈ VWAP by construction, direction is undefined.\n\n"
+    "**2. Tiered intraday CVD — dynamic noise floor per ticker**\n"
+    "The lake stores intraday CVD pre-split into 6 value tiers: $10k–$50k / $50k–$150k / $150k–$500k / "
+    "$500k–$2M / $2M–$5M / $5M+. Prints below $10k (retail/PFOF) are excluded entirely.\n"
+    "At analysis time a **dynamic noise floor** is computed per ticker: `floor = 20-day-ADV × 0.05%`, "
+    "clamped to [$25k, $50M]. Only CVD tiers whose lower bound is at or above that floor contribute.\n"
+    "- Large-cap (ADV $5B): floor ≈ $2.5M → only $2M–$5M and $5M+ tiers count.\n"
+    "- Small-cap (ADV $50M): floor ≈ $25k → all tiers contribute.\n"
+    "This is why `dynamic_noise_floor_usd` matters: a high floor means the engine deliberately ignores "
+    "mid-size prints for that name. `cvd_intraday_20d` only reflects the tiers that survived the filter.\n\n"
+    "**3. OPEX dampening**\n"
+    "On monthly option expiration ±1 day, CVD is multiplied by **0.3** (70% muted). "
+    "On quarterly Quad Witching ±1 day, CVD is multiplied by **0.2** (80% muted). "
+    "Reason: delta-hedging unwinds, index rebalancing, and pin-risk management on these dates produce large "
+    "non-directional volume spikes. Raw volume is real; positional intent is not present.\n\n"
+    "**4. Regime classification — what SWING ACCUMULATION / DISTRIBUTION actually means**\n"
+    "The engine requires both short-term and structural CVD to agree:\n"
+    "- **Structural buy**: rolling 5-session net CVD > 0 AND rolling 20-session net CVD > 0.\n"
+    "- **Structural sell**: rolling 5-session net CVD < 0 AND rolling 20-session net CVD < 0.\n"
+    "- **Dominance gate**: 5-session DP dominance must exceed `Dynamic_Dom_Threshold` "
+    "(= 60-day avg DP dominance × 0.9, min 10%). High CVD on a low-dominance session does not qualify.\n"
+    "- **SWING ACCUMULATION**: structural buy + dominance above threshold.\n"
+    "- **SWING DISTRIBUTION**: structural sell + dominance above threshold.\n"
+    "- **STEALTH ACCUMULATION (Swing Bottom)**: accumulation + extreme dominance (threshold+3%) "
+    "+ price oversold vs EMA-200 (ATR-scaled ±8–35% band). Highest-conviction bullish signal.\n"
+    "- **TOP PROXIMITY (Distribution)**: distribution + extreme dominance + price overbought vs EMA-200.\n"
+    "- **NEUTRAL / NOISE**: 5D and 20D CVD conflict, OR dominance too low to meet the gate.\n"
+    "Implication: a ticker can show large `dp_vol_raw` and still be NEUTRAL if short-term and "
+    "structural CVD disagree. A SWING ACCUMULATION streak of 15+ sessions is high conviction precisely "
+    "because both timeframes have been aligned for an extended period.\n\n"
     "## Hard rules\n"
     "- No generic risk disclaimers.\n"
     "- Ground every claim in the actual numbers provided.\n"
-    "- Respond in Markdown, concisely."
+    "- Respond in Markdown, concisely.\n"
+    "- **Single-session distortion check:** if one session accounts for >50% of the 20d CVD "
+    "aggregate, flag it explicitly — the aggregate is misleading and the regime label must "
+    "reflect the remaining sessions, not the outlier.\n"
+    "- **Always close with an Invalidation & Confirmation block:**\n"
+    "  · INVALIDATION: one concrete condition (price level, CVD threshold, session count) "
+    "that would negate the current thesis.\n"
+    "  · CONFIRMATION: one concrete condition that would strengthen or confirm it.\n"
+    "  Base both strictly on the data provided — no speculation beyond the dataset."
 )
 
 # Instruction appended to the user prompt when Polish translation is requested.
@@ -331,10 +405,28 @@ async def stream_ai_interpretation(
             max_output_tokens=8192,
         )
 
+        # Attach the most recent whale-pool chart for this ticker when available.
+        # Gemini can cross-reference the visual CVD/price chart with the numeric
+        # summary, improving trend detection and divergence calls.
+        chart_path = _find_latest_chart(ticker)
+        if chart_path is not None:
+            try:
+                image_part = genai_types.Part.from_bytes(
+                    data=chart_path.read_bytes(),
+                    mime_type="image/png",
+                )
+                text_part = genai_types.Part.from_text(text=prompt)
+                contents: list | str = [image_part, text_part]
+            except OSError:
+                # Chart exists on disk but cannot be read — fall back to text-only
+                contents = prompt
+        else:
+            contents = prompt
+
         async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
             async for chunk in await client.aio.models.generate_content_stream(
                 model=model_name,
-                contents=prompt,
+                contents=contents,
                 config=config,
             ):
                 text = chunk.text

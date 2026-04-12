@@ -399,6 +399,66 @@ python -m pytest -m "not integration" # skip lake file tests
 
 ---
 
+## 🤖 Portfolio Assistant (Claude AI)
+
+The Portfolio Assistant is a conversational AI analyst embedded in the platform. It automatically pulls dark pool context for your tracked positions and streams a structured analysis via Claude.
+
+### How it works
+
+Every message you send triggers an automatic context fetch — no manual steps:
+
+```
+User sends message
+        ↓
+  Load portfolio positions from PortfolioManager
+        ↓
+  Polars scan_parquet — last 20 sessions of CVD for each position ticker
+        ↓
+  Volume Profile (VAP/POC) — computed from dark_pool_feed/ CSVs (last 30 days)
+        ↓
+  Recent AnalysisRun records — last 3 Gemini/AI analyses for those tickers
+        ↓
+  All data injected into system prompt → Claude API (claude-sonnet-4-6 or claude-opus-4-6)
+        ↓
+  SSE stream → ChatPanel.vue (token-by-token Markdown rendering)
+```
+
+### Setup
+
+1. Get an Anthropic API key at **https://console.anthropic.com**
+2. Add it to `.env`:
+
+```env
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+3. Restart the backend: `make backend`
+
+### Usage
+
+1. Open the **Assistant** tab (robot icon in the navbar)
+2. Click **Portfel / Portfolio** (top right) → add your positions (ticker, quantity, avg cost)
+3. Start chatting — the AI already has your latest dark pool data in context
+4. **Quick (Sonnet)** — fast responses, same model quality for most queries
+5. **Deep (Opus)** — slower, more thorough — use for complex multi-ticker reads
+6. **EN / PL toggle** — Claude responds in the selected language
+
+### Important constraints
+
+- Context is scoped to **portfolio tickers only** — asking about TSLA without it in the portfolio returns no dark pool data for TSLA
+- Rate limit: **20 requests per hour** per user
+- Message limit: **4000 characters** per message
+- The assistant **builds on conversation history** — follow-up questions are understood in context of prior analysis
+
+### Models
+
+| Key | Model ID | Use case |
+|---|---|---|
+| `sonnet` | `claude-sonnet-4-6` | Default — fast, high quality |
+| `opus` | `claude-opus-4-6` | Deep analysis, complex multi-ticker reads |
+
+---
+
 ## All commands (Makefile)
 
 ```bash

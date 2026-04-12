@@ -39,6 +39,8 @@ urlpatterns = [
     path("api/", include("apps.ai.urls")),
     # ── OI Swing scanner (Phase 3) ────────────────────────────────────────────
     path("api/v1/", include("apps.oi_swing.urls")),
+    # ── Portfolio AI Assistant (Phase 5) ──────────────────────────────────────
+    path("api/assistant/", include("apps.assistant.urls")),
     # ── Chart static files (served by Django in dev, nginx/WhiteNoise in prod) ─
     path(
         "api/charts/main/<path:path>",

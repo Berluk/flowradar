@@ -12,11 +12,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'run', ticker: string, minDom: number): void
+  (e: 'run', ticker: string, minDom: number, forceMinDom: boolean): void
 }>()
 
 const ticker = ref('')
 const minDom = ref(15.0)
+const forceMinDom = ref(false)
 const showSuggestions = ref(false)
 const highlightedIdx = ref(-1)
 
@@ -40,7 +41,7 @@ function pickSuggestion(sym: string) {
   showSuggestions.value = false
   highlightedIdx.value = -1
   // Auto-run immediately after picking from list
-  emit('run', sym, minDom.value)
+  emit('run', sym, minDom.value, forceMinDom.value)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -49,7 +50,7 @@ function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault()
       const resolved = resolveToTicker(ticker.value)
-      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value) }
+      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value, forceMinDom.value) }
     }
     return
   }
@@ -67,7 +68,7 @@ function onKeydown(e: KeyboardEvent) {
     } else {
       showSuggestions.value = false
       const resolved = resolveToTicker(ticker.value)
-      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value) }
+      if (resolved) { ticker.value = resolved; emit('run', resolved, minDom.value, forceMinDom.value) }
     }
   } else if (e.key === 'Escape') {
     showSuggestions.value = false
@@ -92,7 +93,7 @@ function submit() {
   if (!resolved) return
   ticker.value = resolved
   showSuggestions.value = false
-  emit('run', resolved, minDom.value)
+  emit('run', resolved, minDom.value, forceMinDom.value)
 }
 </script>
 
@@ -172,6 +173,17 @@ function submit() {
           />
         </div>
         <p class="text-xs text-gray-600">{{ t('analysis.minDomDesc') }}</p>
+        <!-- Force threshold toggle -->
+        <label class="flex items-center gap-2 cursor-pointer mt-1.5">
+          <input
+            v-model="forceMinDom" type="checkbox"
+            class="w-3.5 h-3.5 rounded cursor-pointer"
+            :class="isMain ? 'accent-accent-cyan' : 'accent-orange-500'"
+          />
+          <span class="text-xs" :class="forceMinDom ? (isMain ? 'text-accent-cyan' : 'text-orange-400') : 'text-gray-600'">
+            {{ t('analysis.forceMinDomLabel') }}
+          </span>
+        </label>
       </div>
     </div>
 

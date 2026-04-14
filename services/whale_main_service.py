@@ -75,6 +75,7 @@ class _LiveStringIO(io.StringIO):
 async def run_analysis_stream(
     ticker: str,
     min_dom: float = 15.0,
+    force_min_dom: bool = False,
 ) -> AsyncGenerator[str, None]:
     """
     Runs analyze_quantamental_flow() in a thread, streaming stdout line by line via SSE.
@@ -85,6 +86,7 @@ async def run_analysis_stream(
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Minimum DP dominance threshold.
+        force_min_dom (bool): When True, bypasses Dynamic_Dom_Threshold and uses min_dom directly.
 
     Yields:
         str: Lines of stdout output from the analysis.
@@ -96,7 +98,9 @@ async def run_analysis_stream(
         live = _LiveStringIO(queue, loop)
         try:
             with redirect_stdout(live):
-                _whale.analyze_quantamental_flow(ticker.upper(), min_dom=min_dom)
+                _whale.analyze_quantamental_flow(
+                    ticker.upper(), min_dom=min_dom, force_min_dom=force_min_dom
+                )
         except Exception as exc:
             loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
         finally:
@@ -213,7 +217,7 @@ def get_lake_latest_date() -> str | None:
         return None
 
 
-def build_summary_json(ticker: str, min_dom: float) -> str:
+def build_summary_json(ticker: str, min_dom: float, force_min_dom: bool = False) -> str:
     """
     Runs a lightweight metrics pipeline to build a rich summary JSON for AI interpretation.
 
@@ -224,12 +228,13 @@ def build_summary_json(ticker: str, min_dom: float) -> str:
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Dominance threshold used for this run.
+        force_min_dom (bool): When True, bypasses Dynamic_Dom_Threshold and uses min_dom directly.
 
     Returns:
         str: JSON string with key metrics, or '{}' on failure.
     """
     try:
-        summary = _whale.compute_flow_summary(ticker, min_dom=min_dom)
+        summary = _whale.compute_flow_summary(ticker, min_dom=min_dom, force_min_dom=force_min_dom)
         return json.dumps(summary)
     except Exception:
         return "{}"
@@ -271,6 +276,7 @@ def build_history_snapshot(ticker: str, n: int = 20) -> str:
                     "DP_CVD_Block",
                     "DP_Weighted_Net_CVD",
                     "DP_Whale_Trade_Count",
+                    "DP_Block_Trade_Count",
                     "DP_Block_Buy_Vol",
                     "DP_Block_Sell_Vol",
                 ]
@@ -306,6 +312,7 @@ def build_history_snapshot(ticker: str, n: int = 20) -> str:
         f"{'cvd_block':>12} "
         f"{'net_cvd':>12} "
         f"{'whales':>7} "
+        f"{'blk_cnt':>7} "
         f"{'blk_bias%':>10}"
     )
     sep = "─" * len(header)
@@ -316,18 +323,21 @@ def build_history_snapshot(ticker: str, n: int = 20) -> str:
         bias = f"{bias_raw:+.1f}%" if bias_raw is not None else "    N/A"
         cvd_block = r["DP_CVD_Block"] or 0.0
         net_cvd = r["DP_Weighted_Net_CVD"] or 0.0
+        blk_cnt = r.get("DP_Block_Trade_Count") or 0
         rows.append(
             f"{r['date']:<12} "
             f"{r['DP_Total_Vol_Raw']:>12,} "
             f"{cvd_block:>+12,.0f} "
             f"{net_cvd:>+12,.0f} "
             f"{r['DP_Whale_Trade_Count']:>7} "
+            f"{blk_cnt:>7} "
             f"{bias:>10}"
         )
 
     legend = (
         "Columns: date | dp_vol_raw=raw dark-pool volume | cvd_block=block CVD "
         "(positive=net buying, negative=net selling) | net_cvd=weighted net CVD "
-        "| whales=whale trade count | blk_bias%=block buy/(buy+sell) directional bias"
+        "| whales=whale trade count | blk_cnt=confirmed-direction block print count "
+        "| blk_bias%=block buy/(buy+sell) directional bias"
     )
     return f"{header}\n{sep}\n" + "\n".join(rows) + f"\n\n{legend}"

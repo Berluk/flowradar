@@ -71,6 +71,7 @@ async def run_analysis_stream(
     ticker: str,
     min_dom: float = 15.0,
     lang: str = "en",
+    force_min_dom: bool = False,
 ) -> AsyncGenerator[str, None]:
     """
     Runs analyze_quantamental_flow_beta() in a thread, streaming stdout via SSE.
@@ -79,6 +80,7 @@ async def run_analysis_stream(
         ticker (str): Stock ticker symbol.
         min_dom (float): Minimum DP dominance threshold.
         lang (str): Output language for interpretation lines — 'en' or 'pl'.
+        force_min_dom (bool): When True, bypasses Dynamic_Dom_Threshold and uses min_dom directly.
 
     Yields:
         str: Lines of stdout output from the beta analysis.
@@ -91,7 +93,7 @@ async def run_analysis_stream(
         try:
             with redirect_stdout(live):
                 _whale_beta.analyze_quantamental_flow_beta(
-                    ticker.upper(), min_dom=min_dom, lang=lang
+                    ticker.upper(), min_dom=min_dom, lang=lang, force_min_dom=force_min_dom
                 )
         except Exception as exc:
             loop.call_soon_threadsafe(queue.put_nowait, f"❌ ERROR: {exc}")
@@ -256,13 +258,14 @@ def get_last_audit_json() -> str:
     return getattr(_whale_beta.analyze_quantamental_flow_beta, "_last_audit_json", "{}")
 
 
-def build_summary_json(ticker: str, min_dom: float) -> str:
+def build_summary_json(ticker: str, min_dom: float, force_min_dom: bool = False) -> str:
     """
     Builds a summary JSON for history storage after a beta analysis run.
 
     Args:
         ticker (str): Stock ticker symbol.
         min_dom (float): Dominance threshold used for this run.
+        force_min_dom (bool): When True, bypasses Dynamic_Dom_Threshold and uses min_dom directly.
 
     Returns:
         str: JSON string with key metrics, or '{}' on failure.

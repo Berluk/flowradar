@@ -71,6 +71,7 @@ export const en = {
     tickerPlaceholder: 'Ticker or company name…',
     minDomLabel: 'Min DP Dominance',
     minDomDesc: 'Minimum Dark Pool % of total volume to qualify as institutional activity',
+    forceMinDomLabel: 'Override dynamic threshold — use slider value directly',
     runButton: 'Run Analysis',
     runningButton: 'Analyzing…',
   },

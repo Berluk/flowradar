@@ -43,7 +43,7 @@ async function handleRefresh() {
   setTimeout(() => { refreshDone.value = false }, 2000)
 }
 
-function runAnalysis(ticker: string, minDom: number) {
+function runAnalysis(ticker: string, minDom: number, forceMinDom: boolean) {
   store.clearMainLogs()
   store.mainChartUrl = null
   store.mainRunning = true
@@ -55,7 +55,7 @@ function runAnalysis(ticker: string, minDom: number) {
   store.clearAiInterpretation()
   _analysisTicker = ticker
 
-  const url = `/api/analysis/run/main?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}`
+  const url = `/api/analysis/run/main?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}&force_min_dom=${forceMinDom ? '1' : '0'}`
   const es = new EventSource(url)
 
   es.addEventListener('log', (e: MessageEvent) => {

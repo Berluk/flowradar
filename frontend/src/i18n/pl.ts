@@ -72,6 +72,7 @@ export const pl = {
     tickerPlaceholder: 'Ticker lub nazwa spółki…',
     minDomLabel: 'Min Dominacja DP',
     minDomDesc: 'Minimalny % wolumenu Dark Pool do uznania za aktywność instytucjonalną',
+    forceMinDomLabel: 'Wymuś stały próg — wyłącz dynamic i użyj wartości suwaka bezpośrednio',
     runButton: 'Uruchom Analizę',
     runningButton: 'Analizowanie…',
   },

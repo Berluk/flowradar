@@ -14,7 +14,7 @@
 
 - **Owner:** Łukasz
 - **Language:** chat in **Polish**, all code & comments in **English**
-- **IDE:** PyCharm / JetBrains (macOS), shell: zsh
+- **IDE:** VS Code (macOS), shell: zsh
 - **Python:** 3.12.13 arm64 (venv at `.venv/`, managed by `uv`)
 
 ---
@@ -26,28 +26,28 @@ Detects when large institutions start building or exiting positions over days/we
 
 **Core stack:**
 
-| Layer | Current |
-|---|---|
-| Backend | Python 3.12.13 arm64, **Django 5 + DRF**, SSE streaming (async `StreamingHttpResponse`) |
-| Dep management | `uv` + `pyproject.toml` + `uv.lock` |
-| API auth | `django-allauth` + `djangorestframework-simplejwt` (JWT) |
-| Billing | `dj-stripe` — Phase 4 (not yet active) |
-| Admin | Django Admin (`/admin/`) |
-| Data | Polars (lake ops), Pandas (yfinance compat only) |
-| Storage | Parquet lakes + **PostgreSQL** (`flowradar_dev`) |
-| Migrations | `manage.py makemigrations` |
-| Frontend | Vue 3 + TypeScript + Tailwind (Vite) + auth layer (authStore, LoginView, RegisterView) |
-| Tests | pytest (unit + integration) — 293 tests |
+| Layer          | Current                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------- |
+| Backend        | Python 3.12.13 arm64, **Django 5 + DRF**, SSE streaming (async `StreamingHttpResponse`) |
+| Dep management | `uv` + `pyproject.toml` + `uv.lock`                                                     |
+| API auth       | `django-allauth` + `djangorestframework-simplejwt` (JWT)                                |
+| Billing        | `dj-stripe` — Phase 4 (not yet active)                                                  |
+| Admin          | Django Admin (`/admin/`)                                                                |
+| Data           | Polars (lake ops), Pandas (yfinance compat only)                                        |
+| Storage        | Parquet lakes + **PostgreSQL** (`flowradar_dev`)                                        |
+| Migrations     | `manage.py makemigrations`                                                              |
+| Frontend       | Vue 3 + TypeScript + Tailwind (Vite) + auth layer (authStore, LoginView, RegisterView)  |
+| Tests          | pytest (unit + integration) — 293 tests                                                 |
 
 ---
 
 ## Three Lake Variants — Same CSV, Different Algorithms
 
-| File | Lake | Schema |
-|---|---|---|
-| `whale_pool_feed.py` | `whale_pool_lake.parquet` | Main — tiered CVD |
+| File                        | Lake                             | Schema              |
+| --------------------------- | -------------------------------- | ------------------- |
+| `whale_pool_feed.py`        | `whale_pool_lake.parquet`        | Main — tiered CVD   |
 | `whale_pool_feed_legacy.py` | `whale_pool_lake_legacy.parquet` | Legacy weighted CVD |
-| `whale_pool_feed_beta.py` | `whale_pool_lake_beta.parquet` | Experimental |
+| `whale_pool_feed_beta.py`   | `whale_pool_lake_beta.parquet`   | Experimental        |
 
 **Upload invariant:** Any CSV upload (from any FE tab) always ingests into **all three lakes**
 via `services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
@@ -56,12 +56,12 @@ via `services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
 
 ## Architecture Decisions Log
 
-| Date | Decision | Rationale | ADR |
-|---|---|---|---|
-| 2026-03-17 | Universal lake ingestion — 1 upload → 3 lakes | Prevents phantom dates & desync | — |
-| 2026-03-17 | `_persist_csv_to_feed_dir()` on every upload | Source CSV must always exist in `dark_pool_feed/` | — |
-| 2026-03-20 | Migrate database SQLite → PostgreSQL | Multi-user writes, dj-stripe requirement, proper migrations | [ADR-001](../docs/adr/ADR-001-migrate-to-postgresql.md) |
-| 2026-03-20 | Migrate backend FastAPI → Django 5 + DRF | Stripe billing, social auth, Django Admin, subscription plans on roadmap | [ADR-002](../docs/adr/ADR-002-migrate-to-django-drf.md) |
+| Date       | Decision                                      | Rationale                                                                | ADR                                                     |
+| ---------- | --------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| 2026-03-17 | Universal lake ingestion — 1 upload → 3 lakes | Prevents phantom dates & desync                                          | —                                                       |
+| 2026-03-17 | `_persist_csv_to_feed_dir()` on every upload  | Source CSV must always exist in `dark_pool_feed/`                        | —                                                       |
+| 2026-03-20 | Migrate database SQLite → PostgreSQL          | Multi-user writes, dj-stripe requirement, proper migrations              | [ADR-001](../docs/adr/ADR-001-migrate-to-postgresql.md) |
+| 2026-03-20 | Migrate backend FastAPI → Django 5 + DRF      | Stripe billing, social auth, Django Admin, subscription plans on roadmap | [ADR-002](../docs/adr/ADR-002-migrate-to-django-drf.md) |
 
 ---
 
@@ -153,11 +153,11 @@ flowradar/
 
 ## Detail Files
 
-| Topic | File |
-|---|---|
-| Backend rules, dark pool domain, Polars patterns, testing | `.github/instructions/backend.instructions.md` |
-| Frontend rules, Vue 3, SSE, i18n, Pinia | `.github/instructions/frontend.instructions.md` |
-| Terminal rules, JetBrains gotchas, recovery commands | `.github/instructions/terminal.instructions.md` |
-| Architecture decisions (ADRs) | `docs/adr/README.md` |
-| Migration execution plan (6 phases) | `docs/migration/django-migration-plan.md` |
-| System architecture diagrams | `docs/architecture/system-overview.md` |
+| Topic                                                     | File                                            |
+| --------------------------------------------------------- | ----------------------------------------------- |
+| Backend rules, dark pool domain, Polars patterns, testing | `.github/instructions/backend.instructions.md`  |
+| Frontend rules, Vue 3, SSE, i18n, Pinia                   | `.github/instructions/frontend.instructions.md` |
+| Terminal rules, JetBrains gotchas, recovery commands      | `.github/instructions/terminal.instructions.md` |
+| Architecture decisions (ADRs)                             | `docs/adr/README.md`                            |
+| Migration execution plan (6 phases)                       | `docs/migration/django-migration-plan.md`       |
+| System architecture diagrams                              | `docs/architecture/system-overview.md`          |

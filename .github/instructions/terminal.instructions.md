@@ -1,17 +1,17 @@
 ---
-description: "Use when running terminal commands, writing shell scripts, or executing anything in the JetBrains terminal. Covers heredoc restrictions, frozen terminal recovery, output trimming rules, background process handling, and project command cheatsheet."
+description: "Use when running terminal commands, writing shell scripts, or executing anything in the VS Code terminal. Covers heredoc restrictions, frozen terminal recovery, output trimming rules, background process handling, and project command cheatsheet."
 ---
 
 # FlowRadar — Terminal & Environment Rules
 
 > These rules apply to all AI agent tool calls involving the terminal.
-> Violating them causes the JetBrains terminal to freeze silently with no output.
+> Violating them causes the VS Code integrated terminal to freeze silently with no output.
 
 ---
 
 ## The Core Problem
 
-The JetBrains built-in terminal **freezes silently** when an agent tries to run:
+The VS Code integrated terminal **freezes silently** when an agent tries to run:
 
 - Heredoc blocks (`<< 'EOF' ... EOF`)
 - Multi-line `python -c "..."` commands
@@ -88,13 +88,13 @@ Long-running processes must use `isBackground: true`:
 
 ## Frozen Terminal Recovery
 
-If terminal stops responding (no output for > 5s):
+If terminal stops responding (no output for > 5s), open a new VS Code terminal tab manually (`Ctrl+Shift+`` `) or use:
 
 ```bash
-osascript -e 'tell application "Terminal" to do script "echo ready"'
+kill_terminal
 ```
 
-This opens a new tab in Terminal.app and unblocks the IDE session.
+Then open a fresh terminal in VS Code.
 
 **Verify terminal is alive before complex operations:**
 

@@ -265,6 +265,167 @@ class TestGetComputedSummaries:
 
 
 # ---------------------------------------------------------------------------
+# build_system_prompt — OPEX context injection (Task 3)
+# ---------------------------------------------------------------------------
+
+
+class TestBuildSystemPromptOpexContext:
+    """Tests for OPEX context injected into the portfolio assistant system prompt."""
+
+    def _call_build(self, opex_ctx_override: dict) -> str:
+        """
+        Calls build_system_prompt with all data helpers mocked to empty strings,
+        and get_opex_context mocked to return opex_ctx_override.
+        """
+        from services.portfolio_assistant_service import build_system_prompt
+
+        with (
+            patch("services.portfolio_assistant_service.get_lake_context", return_value=""),
+            patch("services.portfolio_assistant_service.get_computed_summaries", return_value=""),
+            patch(
+                "services.portfolio_assistant_service.get_volume_profile_context", return_value=""
+            ),
+            patch("services.portfolio_assistant_service.get_analysis_context", return_value=""),
+            patch("services.portfolio_assistant_service.get_current_prices", return_value=""),
+            patch(
+                "services.portfolio_assistant_service.get_opex_context",
+                return_value=opex_ctx_override,
+            ),
+        ):
+            return build_system_prompt(portfolio_positions=[], tickers=["AAPL"])
+
+    def test_opex_week_flag_triggers_warning(self) -> None:
+        """System prompt must contain OPEX WEEK warning on expiration week."""
+        prompt = self._call_build(
+            {
+                "is_current_week_opex": True,
+                "is_quad_witching_near": False,
+                "days_to_monthly_opex": 2,
+                "next_monthly_opex_date": "2026-04-17",
+            }
+        )
+        assert "OPEX WEEK" in prompt
+
+    def test_no_opex_week_shows_next_date(self) -> None:
+        """System prompt must mention next OpEx date when not in OPEX week."""
+        prompt = self._call_build(
+            {
+                "is_current_week_opex": False,
+                "is_quad_witching_near": False,
+                "days_to_monthly_opex": 12,
+                "next_monthly_opex_date": "2026-05-15",
+            }
+        )
+        assert "No OPEX distortion" in prompt
+        assert "2026-05-15" in prompt
+
+    def test_quad_witching_flag_appears_when_applicable(self) -> None:
+        """QUAD WITCHING line must appear only when is_quad_witching_near=True during OPEX week."""
+        prompt = self._call_build(
+            {
+                "is_current_week_opex": True,
+                "is_quad_witching_near": True,
+                "days_to_monthly_opex": 1,
+                "next_monthly_opex_date": "2026-06-19",
+            }
+        )
+        assert "QUAD WITCHING" in prompt
+
+    def test_quad_witching_absent_when_not_near(self) -> None:
+        """QUAD WITCHING line must NOT appear when is_quad_witching_near=False."""
+        prompt = self._call_build(
+            {
+                "is_current_week_opex": True,
+                "is_quad_witching_near": False,
+                "days_to_monthly_opex": 2,
+                "next_monthly_opex_date": "2026-04-17",
+            }
+        )
+        assert "QUAD WITCHING" not in prompt
+
+    def test_no_crash_when_opex_ctx_missing_fields(self) -> None:
+        """build_system_prompt must not raise when get_opex_context returns sparse dict."""
+        prompt = self._call_build({"is_current_week_opex": False})
+        # days_to and opex_date will be None — should render gracefully
+        assert "OPEX" in prompt
+
+
+# ---------------------------------------------------------------------------
+# get_analysis_context — truncation limit (Task 4)
+# ---------------------------------------------------------------------------
+
+
+class TestGetAnalysisContextTruncation:
+    """Tests for the 2000-char truncation limit in get_analysis_context."""
+
+    def _make_run(self, ticker: str, interpretation: str):
+        """Return a minimal mock AnalysisRun."""
+        run = MagicMock()
+        run.ticker = ticker
+        run.ai_interpretation = interpretation
+        run.mode = "whale"
+        from datetime import datetime
+
+        run.run_at = datetime(2026, 4, 14)
+        return run
+
+    def test_short_interpretation_not_truncated(self) -> None:
+        """Interpretations under 2000 chars must be returned verbatim."""
+        from services.portfolio_assistant_service import get_analysis_context
+
+        short_text = "A" * 500
+        mock_qs = MagicMock()
+        mock_qs.filter.return_value = mock_qs
+        mock_qs.exclude.return_value = mock_qs
+        mock_qs.order_by.return_value = [self._make_run("AAPL", short_text)]
+
+        with patch("apps.analysis.models.AnalysisRun") as mock_model:
+            mock_model.objects = mock_qs
+            mock_model.STATUS_DONE = "done"
+            result = get_analysis_context(["AAPL"])
+
+        assert "A" * 500 in result
+        assert "…" not in result
+
+    def test_long_interpretation_truncated_at_2000(self) -> None:
+        """Interpretations exceeding 2000 chars must be cut at 2000 and appended with ellipsis."""
+        from services.portfolio_assistant_service import get_analysis_context
+
+        long_text = "B" * 3000
+        mock_qs = MagicMock()
+        mock_qs.filter.return_value = mock_qs
+        mock_qs.exclude.return_value = mock_qs
+        mock_qs.order_by.return_value = [self._make_run("TSLA", long_text)]
+
+        with patch("apps.analysis.models.AnalysisRun") as mock_model:
+            mock_model.objects = mock_qs
+            mock_model.STATUS_DONE = "done"
+            result = get_analysis_context(["TSLA"])
+
+        assert "B" * 2000 in result
+        assert "…" in result
+        # Must NOT contain chars beyond position 2000
+        assert "B" * 2001 not in result
+
+    def test_exactly_2000_chars_not_truncated(self) -> None:
+        """Interpretation of exactly 2000 chars must not get ellipsis appended."""
+        from services.portfolio_assistant_service import get_analysis_context
+
+        exact_text = "C" * 2000
+        mock_qs = MagicMock()
+        mock_qs.filter.return_value = mock_qs
+        mock_qs.exclude.return_value = mock_qs
+        mock_qs.order_by.return_value = [self._make_run("NVDA", exact_text)]
+
+        with patch("apps.analysis.models.AnalysisRun") as mock_model:
+            mock_model.objects = mock_qs
+            mock_model.STATUS_DONE = "done"
+            result = get_analysis_context(["NVDA"])
+
+        assert "…" not in result
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 

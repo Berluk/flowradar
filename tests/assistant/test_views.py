@@ -376,10 +376,10 @@ class TestChatStreamView:
         assert any(e.get("event") == "error" for e in events)
 
     def test_message_too_long_yields_error_event(self, auth_client):
-        """Message exceeding 4000 chars → validation error."""
+        """Message exceeding 24000 chars → validation error."""
         res = auth_client.post(
             "/api/assistant/chat",
-            {"message": "x" * 4001},
+            {"message": "x" * 24001},
             format="json",
         )
         text = _collect_sse(res)

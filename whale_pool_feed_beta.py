@@ -670,7 +670,9 @@ def update_data_lake_beta(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> 
             print("✨ [Beta Lake] Creating new beta Parquet lake...")
             combined = daily
 
-        combined.write_parquet(lake_filepath)
+        tmp_path = lake_filepath + ".tmp"
+        combined.write_parquet(tmp_path)
+        os.replace(tmp_path, lake_filepath)
         print(f"✅ [Beta Lake] Saved. Lake contains {len(combined)} daily sessions.")
         clean_old_backups(retention_days=30)
 
@@ -844,7 +846,9 @@ def apply_institutional_regimes(df: pd.DataFrame, min_dom: float = 15.0) -> pd.D
 # ---------------------------------------------------------------------------
 
 
-def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0, lang: str = "en") -> None:
+def analyze_quantamental_flow_beta(
+    ticker: str, min_dom: float = 15.0, lang: str = "en", force_min_dom: bool = False
+) -> None:
     """
     Full BETA analysis pipeline: load lake → merge market context → compute
     metrics (with improved ADV floor) → audit data quality → classify regimes
@@ -861,6 +865,8 @@ def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0, lang: str
         ticker (str): Stock ticker symbol.
         min_dom (float): Minimum DP dominance % threshold.
         lang (str): Output language for interpretation/narrative lines ('en' or 'pl').
+        force_min_dom (bool): When True, skips Dynamic_Dom_Threshold and uses min_dom as fixed
+            threshold for all sessions. Useful for small-caps with lower dark pool activity.
     """
     print(f"\n🔬 [BETA] WHALE FLOW ANALYSIS: {ticker}  (Dominance threshold: {min_dom}%)")
     print("-" * 110)
@@ -939,7 +945,11 @@ def analyze_quantamental_flow_beta(ticker: str, min_dom: float = 15.0, lang: str
     df["Frag_Bias"] = 0.0
 
     df["Rolling_30D_Avg_Dom"] = df["DP_Dominance_Pct"].rolling(window=30, min_periods=5).mean()
-    df["Dynamic_Dom_Threshold"] = (df["Rolling_30D_Avg_Dom"] * 0.9).clip(lower=10.0)
+    if force_min_dom:
+        # User override: bypass dynamic threshold — min_dom controls regime qualification directly.
+        df["Dynamic_Dom_Threshold"] = min_dom
+    else:
+        df["Dynamic_Dom_Threshold"] = (df["Rolling_30D_Avg_Dom"] * 0.9).clip(lower=10.0)
 
     # BETA: Data Quality Audit
     audit = audit_data_quality(df, ticker)

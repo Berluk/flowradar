@@ -31,7 +31,7 @@ _cache: dict[str, tuple[float, VolumeProfilePayload]] = {}
 
 # Allowed parameter ranges (validated in view, enforced here as fallback)
 _VALID_DAYS: frozenset[int] = frozenset({7, 14, 30})
-_VALID_BUCKETS: frozenset[float] = frozenset({0.5, 1.0, 2.0})
+_VALID_BUCKETS: frozenset[float] = frozenset({0.0, 0.5, 1.0, 2.0})
 
 
 # ── Public types ──────────────────────────────────────────────────────────────
@@ -124,6 +124,11 @@ def _compute(
     if len(ticker_df) == 0:
         raise ValueError(f"Ticker '{ticker_upper}' not found in the last {days} trading-day CSVs")
 
+    # Auto-bucket: 0.0 → derive from last price (0.5% of price, min $0.50, round to $0.25)
+    if bucket == 0.0:
+        last_price = float(ticker_df.sort("price")["price"][-1])
+        bucket = max(0.50, round(last_price * 0.005 * 4) / 4)
+
     vp = (
         ticker_df.with_columns((pl.col("price").floordiv(bucket) * bucket).alias("price_bucket"))
         .group_by("price_bucket")
@@ -191,7 +196,7 @@ async def get_volume_profile(
         FileNotFoundError: If the dark_pool_feed directory is empty.
     """
     days = days if days in _VALID_DAYS else 30
-    bucket = bucket if bucket in _VALID_BUCKETS else 1.0
+    bucket = bucket if bucket in _VALID_BUCKETS else 0.0
 
     cache_key = f"{ticker.upper()}_{days}_{bucket}"
     now = time.monotonic()

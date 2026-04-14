@@ -58,7 +58,7 @@ async function handleRefresh() {
   setTimeout(() => { refreshDone.value = false }, 2000)
 }
 
-function runAnalysis(ticker: string, minDom: number) {
+function runAnalysis(ticker: string, minDom: number, forceMinDom: boolean) {
   store.clearLogs()
   store.betaChartUrl = null
   store.betaRunning = true
@@ -66,7 +66,7 @@ function runAnalysis(ticker: string, minDom: number) {
   compareData.value = null
   _analysisTicker = ticker
 
-  const url = `/api/analysis/beta/run?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}&lang=${locale.value}`
+  const url = `/api/analysis/beta/run?ticker=${encodeURIComponent(ticker)}&min_dom=${minDom}&force_min_dom=${forceMinDom ? '1' : '0'}&lang=${locale.value}`
   const es = new EventSource(url)
 
   es.addEventListener('log', (e: MessageEvent) => {

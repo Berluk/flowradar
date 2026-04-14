@@ -32,6 +32,8 @@ from pathlib import Path
 import anthropic
 import polars as pl
 
+from opex_calendar import get_opex_context
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -87,6 +89,11 @@ tables when both are available.
 - `regime` — algorithmically assigned flow regime: SWING ACCUMULATION, SWING DISTRIBUTION,
   or NEUTRAL / NOISE. Based on tier-filtered weighted CVD + dominance thresholds.
 - `regime_streak_sessions` — consecutive sessions the current regime has held.
+- `regime_score` — normalised intensity of the current regime (0.0–1.0). Measures CVD flow
+  relative to the ticker's 20-day average daily volume. 0.0 = negligible flow, 1.0 = extreme
+  institutional activity (CVD >= 1% of ADV). A regime label of SWING ACCUMULATION with score
+  0.15 is marginal; with score 0.85 it is high-conviction. Always check the score before
+  trusting the regime label.
 - `cvd_combined_20d` — 20-session weighted net CVD (0.4 × intraday + block).
   THIS IS THE PRIMARY DIRECTIONAL SIGNAL — not raw net_cvd from the lake table.
 - `cvd_intraday_20d` — 20-session aggressive intraday CVD from prints above the
@@ -95,12 +102,26 @@ tables when both are available.
 - `cvd_block_20d` — 20-session net block CVD from VWAP-crossing prints.
 - `block_bias` — directional bias of block prints: ACCUMULATION or DISTRIBUTION.
 - `passive_vol_20d` — volume executed at midpoint (no price impact); proxy for stealth absorption.
-- `whale_trades_20d` — count of individual dark pool prints >= $5M.
+- `whale_trades_20d` — total count of dark pool prints >= $5M (includes both directional blocks
+  and VWAP settlements).
+- `whale_block_trades_20d` — count of BLOCK prints >= $5M only (directional intent confirmed
+  via price-vs-VWAP). This is the actionable whale metric.
+- `whale_apt_trades_20d` — count of average_price_trade (VWAP settlement) prints >= $5M.
+  These are non-directional settlement mechanisms — high count indicates institutional activity
+  but NOT directional conviction.
+- `block_trade_count_20d` — number of individual block prints with confirmed direction over 20
+  sessions. Compare with `block_buy_vol_20d` + `block_sell_vol_20d` to assess average block size.
+  Few large blocks = program trade / forced execution. Many small blocks = deliberate
+  multi-session accumulation/distribution campaign.
 - `avg_dp_dominance_20d_pct` — dark pool share of total volume, 20-session average.
 - `dp_dominance_5d_pct` — same metric, last 5 sessions only.
 - `dynamic_noise_floor_usd` — minimum trade size the engine considers a real signal;
   ADV-based, scales per ticker liquidity.
 - `price_change_20d_pct` — underlying price move over the same 20-session window.
+- `cvd_ema_10d` — exponentially-weighted 10-session CVD momentum. Gives ~2× more weight to the
+  last 5 sessions compared to sessions 6-10. When `cvd_ema_10d` diverges from `cvd_combined_20d`,
+  institutions may be changing direction — the EMA catches the shift earlier than the 20D SMA.
+  Supplements (does NOT replace) Rolling 5D/20D.
 
 ## Dark Pool Volume Profile (VAP) — how to read it
 When a `Volume Profile` section is present for a ticker, it shows WHERE (at which
@@ -136,6 +157,7 @@ The data you receive is produced by a proprietary two-stream CVD engine run on U
 - **Block CVD**: prints flagged as `derivative_priced` (options-linked equity legs) or recorded via contingent-trade mechanisms. Direction assigned by comparing the reported price vs the session consolidated typical price (High+Low+Close)/3 — proxy for VWAP. Weight: **1.0×**. No minimum size threshold; a $500k VWAP block is always a real signal.
 - **Combined**: `DP_Weighted_Net_CVD = 0.4 × Intraday CVD + Block CVD`. This is the primary directional metric reflected in `net_cvd`, `cvd_combined_20d`, and the regime classifier.
 - **`average_price_trade` (VWAP settlement)**: broker executes all day and reports one aggregate print at close. These prints count toward `dp_vol_raw` and whale count, but contribute **zero CVD** — price ≈ VWAP by construction, direction is undefined.
+- **Known limitation — intraday CVD bullish bias**: Sub-penny price improvement (~60–70% of dark pool volume) mechanically routes prints $0.0001 above the bid. Lee-Ready classifies these as buy-side, creating a systematic mild bullish bias in intraday CVD. The 0.4× weight partially mitigates this, but intraday CVD in isolation overstates buy-side pressure by an estimated 15–20%. Block CVD is not affected by this bias. When intraday CVD and block CVD disagree, always favour block CVD as the higher-fidelity signal.
 
 **2. Tiered intraday CVD — dynamic noise floor per ticker**
 The lake stores intraday CVD pre-split into 6 value tiers: $10k–$50k / $50k–$150k / $150k–$500k / $500k–$2M / $2M–$5M / $5M+. Prints below $10k (retail/PFOF) are excluded entirely.
@@ -190,7 +212,10 @@ Implication: a ticker can show large `dp_vol_raw` and still be NEUTRAL if short-
 {extra_tickers_context}
 
 ## Current market prices (as of prompt generation — use these as the live price reference):
-{current_prices_context}\
+{current_prices_context}
+
+## OPEX calendar context:
+{opex_context}\
 """
 
 # Instruction appended to the user turn when Polish is requested.
@@ -369,6 +394,7 @@ def get_lake_context(tickers: list[str], sessions: int = 20) -> str:
                     "DP_CVD_Block",
                     "DP_Weighted_Net_CVD",
                     "DP_Whale_Trade_Count",
+                    "DP_Block_Trade_Count",
                     "DP_Block_Buy_Vol",
                     "DP_Block_Sell_Vol",
                 ]
@@ -402,13 +428,15 @@ def get_lake_context(tickers: list[str], sessions: int = 20) -> str:
         f"{'cvd_block':>12} "
         f"{'net_cvd':>12} "
         f"{'whales':>7} "
+        f"{'blk_cnt':>7} "
         f"{'blk_bias%':>10}"
     )
     sep = "─" * len(header)
     legend = (
         "Columns: date | dp_vol_raw=raw dark-pool volume | cvd_block=block CVD "
         "(positive=net buying, negative=net selling) | net_cvd=weighted net CVD "
-        "| whales=whale trade count (>=$5M prints) | blk_bias%=block directional bias"
+        "| whales=whale trade count (>=$5M prints) | blk_cnt=confirmed-direction block print count "
+        "| blk_bias%=block directional bias"
     )
 
     sections: list[str] = []
@@ -429,12 +457,14 @@ def get_lake_context(tickers: list[str], sessions: int = 20) -> str:
             bias = f"{bias_raw:+.1f}%" if bias_raw is not None else "    N/A"
             cvd_block = r["DP_CVD_Block"] or 0.0
             net_cvd = r["DP_Weighted_Net_CVD"] or 0.0
+            blk_cnt = r.get("DP_Block_Trade_Count") or 0
             rows.append(
                 f"{r['date']:<12} "
                 f"{r['DP_Total_Vol_Raw']:>12,} "
                 f"{cvd_block:>+12,.0f} "
                 f"{net_cvd:>+12,.0f} "
                 f"{r['DP_Whale_Trade_Count']:>7} "
+                f"{blk_cnt:>7} "
                 f"{bias:>10}"
             )
 
@@ -537,7 +567,7 @@ def get_volume_profile_context(tickers: list[str], days: int = 30) -> str:
     for ticker in tickers:
         ticker_upper = ticker.upper()
         try:
-            vp = _compute(ticker_upper, days=days, bucket=1.0, feed_dir=feed_dir)
+            vp = _compute(ticker_upper, days=days, bucket=0.0, feed_dir=feed_dir)
         except (FileNotFoundError, ValueError) as exc:
             sections.append(f"### {ticker_upper} VAP\n(no data: {exc})")
             continue
@@ -695,10 +725,10 @@ def get_analysis_context(tickers: list[str], limit_per_ticker: int = 3) -> str:
             continue
         for run in ticker_runs:
             date_str = run.run_at.strftime("%Y-%m-%d")
-            # Truncate interpretation to 600 chars to keep prompt size bounded
+            # Truncate interpretation to 2000 chars to keep prompt size bounded
             interpretation = (run.ai_interpretation or "").strip()
-            if len(interpretation) > 600:
-                interpretation = interpretation[:600] + "…"
+            if len(interpretation) > 2000:
+                interpretation = interpretation[:2000] + "…"
             sections.append(f"### {ticker} — {date_str} (mode: {run.mode})\n{interpretation}")
 
     if not sections:
@@ -774,6 +804,30 @@ def build_system_prompt(
     analysis_context = get_analysis_context(all_tickers) if all_tickers else "(no tickers)"
     current_prices_context = get_current_prices(all_tickers) if all_tickers else "(no tickers)"
 
+    # OPEX context — same scepticism block logic as gemini_service.py
+    opex_ctx = get_opex_context(date.today().isoformat())
+    if opex_ctx.get("is_current_week_opex"):
+        opex_context = (
+            "⚠ TODAY IS OPEX WEEK. Monthly options expiration is imminent. "
+            "Dark pool volume and CVD metrics may be inflated by delta-hedging "
+            "unwinds, index rebalancing, and pin-risk management. These flows are "
+            "non-directional — they move volume without positional intent.\n"
+            "Apply significant scepticism to raw volume figures and CVD aggregates. "
+            "Focus on Block CVD vs Intraday CVD divergence: if Block CVD is flat "
+            "while Intraday CVD spikes, the spike is likely mechanical hedging, not "
+            "institutional positioning.\n"
+        )
+        if opex_ctx.get("is_quad_witching_near"):
+            opex_context += (
+                "🔔 QUAD WITCHING is within the position lifetime window. "
+                "Expect elevated volatility from simultaneous expiry of index futures, "
+                "index options, stock options, and stock futures.\n"
+            )
+    else:
+        days_to = opex_ctx.get("days_to_monthly_opex")
+        opex_date = opex_ctx.get("next_monthly_opex_date", "unknown")
+        opex_context = f"Next monthly OpEx: {opex_date} ({days_to} days away). No OPEX distortion expected today."
+
     if extra_tickers:
         extra_tickers_context = (
             "The following tickers were requested for analysis by the user but are NOT "
@@ -792,6 +846,7 @@ def build_system_prompt(
         analysis_context=analysis_context,
         extra_tickers_context=extra_tickers_context,
         current_prices_context=current_prices_context,
+        opex_context=opex_context,
     )
 
 

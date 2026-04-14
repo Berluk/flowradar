@@ -73,9 +73,10 @@ class VolumeProfileView(View):
             days = 30
 
         try:
-            bucket = float(request.GET.get("bucket", 1.0))
+            raw_bucket = request.GET.get("bucket", "auto")
+            bucket = 0.0 if raw_bucket == "auto" else float(raw_bucket)
         except (TypeError, ValueError):
-            bucket = 1.0
+            bucket = 0.0
 
         try:
             payload = await get_volume_profile(ticker=ticker, days=days, bucket=bucket)

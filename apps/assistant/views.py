@@ -135,7 +135,7 @@ class ChatStreamView(View):
     JWT-protected. Rate-limited to 20 requests per hour per user.
 
     Request body (JSON):
-        message (str):      The user's question (max 4000 chars).
+        message (str):      The user's question (max 24000 chars).
         session_id (int?):  Existing session ID to continue. If None, a new
                             session is created.
         model (str):        'sonnet' (default) or 'opus'.

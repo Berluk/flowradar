@@ -137,6 +137,7 @@ class AnalysisStreamView(View):
             min_dom = float(request.GET.get("min_dom", 15.0))
         except (ValueError, TypeError):
             min_dom = 15.0
+        force_min_dom: bool = request.GET.get("force_min_dom", "0") == "1"
 
         service = whale_main_service
 
@@ -150,7 +151,9 @@ class AnalysisStreamView(View):
 
             error_occurred = False
             try:
-                async for line in service.run_analysis_stream(ticker, min_dom=min_dom):
+                async for line in service.run_analysis_stream(
+                    ticker, min_dom=min_dom, force_min_dom=force_min_dom
+                ):
                     yield f"event: log\ndata: {line}\n\n"
             except Exception as exc:
                 yield f"event: error\ndata: {exc}\n\n"
@@ -171,7 +174,9 @@ class AnalysisStreamView(View):
             history_snapshot: str | None = None
             if not error_occurred and mode == "main":
                 summary_json = await anyio.to_thread.run_sync(
-                    lambda: whale_main_service.build_summary_json(ticker, min_dom)
+                    lambda: whale_main_service.build_summary_json(
+                        ticker, min_dom, force_min_dom=force_min_dom
+                    )
                 )
                 history_snapshot = (
                     await anyio.to_thread.run_sync(
@@ -220,6 +225,7 @@ class BetaAnalysisStreamView(View):
         except (ValueError, TypeError):
             min_dom = 15.0
         lang = request.GET.get("lang", "en")
+        force_min_dom: bool = request.GET.get("force_min_dom", "0") == "1"
 
         async def event_generator():
             run = await AnalysisRun.objects.acreate(
@@ -232,7 +238,7 @@ class BetaAnalysisStreamView(View):
             error_occurred = False
             try:
                 async for line in whale_beta_service.run_analysis_stream(
-                    ticker, min_dom=min_dom, lang=lang
+                    ticker, min_dom=min_dom, lang=lang, force_min_dom=force_min_dom
                 ):
                     yield f"event: log\ndata: {line}\n\n"
             except Exception as exc:
@@ -253,7 +259,9 @@ class BetaAnalysisStreamView(View):
             run.chart_path = chart_url
             if not error_occurred:
                 run.summary_json = await anyio.to_thread.run_sync(
-                    lambda: whale_beta_service.build_summary_json(ticker, min_dom)
+                    lambda: whale_beta_service.build_summary_json(
+                        ticker, min_dom, force_min_dom=force_min_dom
+                    )
                 )
             await run.asave()
 

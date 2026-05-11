@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * AiPanel.vue — Manual-trigger AI interpretation panel powered by Gemini 3.1 Pro.
+ * AiPanel.vue — Manual-trigger AI interpretation panel powered by Claude Opus 4.6.
  *
  * Props:
  *   ticker         — Stock ticker symbol
@@ -10,7 +10,7 @@
  *   volumeProfile  — Optional Dark Pool Volume Profile payload
  *                    (from /api/market/volume-profile/<ticker>).
  *                    When present, the POC and top concentration nodes are
- *                    injected into the Gemini prompt so it can cross-reference
+ *                    injected into the Claude prompt so it can cross-reference
  *                    WHERE institutions traded against the CVD signals.
  *
  * localStorage cache:
@@ -19,7 +19,7 @@
  *   If found → displayed immediately with a "Cached" badge + "Regenerate" button.
  *   After streaming → auto-saved so the next visit is instant.
  *
- * The locale toggle (EN/PL) controls the response language sent to Gemini.
+ * The locale toggle (EN/PL) controls the response language sent to Claude.
  */
 import { ref, computed, watch } from 'vue'
 import { marked } from 'marked'
@@ -58,13 +58,13 @@ const props = defineProps<{
    *  see whether the cached analysis used current or stale data. */
   lakeDataDate?: string | null
   /** Plain-text statistical table of the last ~20 sessions from the whale lake.
-   *  Injected verbatim into the Gemini prompt, never filtered, so the model can
+   *  Injected verbatim into the Claude prompt, never filtered, so the model can
    *  detect gradual trend shifts (e.g. declining dominance, CVD drift) that
    *  would be invisible in individual session alert lines. */
   historySnapshot?: string | null
   /** Dark Pool Volume Profile payload from /api/market/volume-profile/<ticker>.
    *  When present, POC and top concentration nodes are formatted and injected
-   *  into the Gemini prompt so the model can cross-reference WHERE institutions
+   *  into the Claude prompt so the model can cross-reference WHERE institutions
    *  traded against the CVD directional signals. */
   volumeProfile?: VolumeProfilePayload | null
 }>()

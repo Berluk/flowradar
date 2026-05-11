@@ -22,8 +22,10 @@ docs/
 │   ├── django-be-reference.md      ← TODO: Django/DRF patterns, SSE, conventions (write in Phase 1)
 │   └── vue-fe-reference.md         ← TODO: Vue auth changes, protected routes, token handling (write in Phase 2)
 │
-└── ai/                     AI/ML strategy and roadmap
-    └── ai-ml-roadmap.md    ← Phased ML roadmap: scorer → pipeline → specialised model
+├── ai/                     AI/ML strategy and roadmap
+│   └── ai-ml-roadmap.md    ← Phased ML roadmap: scorer → pipeline → specialised model
+│
+└── margin-risk-plan.md     ← Margin Call Risk Calculator — 11-task implementation plan
 ```
 
 ---

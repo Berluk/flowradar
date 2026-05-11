@@ -1,19 +1,14 @@
 """
-lake_ingestion.py — Universal CSV ingestion service for all lakes.
+lake_ingestion.py — CSV ingestion service for the main lake.
 
-A single trading session (CSV file) is always ingested into MAIN + BETA
-lakes in one atomic operation, regardless of which FE tab triggered the upload.
-
-Design rationale:
-    The two lakes (main, beta) differ only in their processing algorithm,
-    NOT in their input data. A missing session in any lake silently corrupts rolling
-    20D CVD calculations. This module eliminates that risk.
+A single trading session (CSV file) is ingested into the MAIN lake.
+BETA lake ingestion is disabled — beta algorithm will be redesigned before re-enabling.
 
 SSE event shape:
     {"event": "log",       "data": "[MAIN] 🌊 Starting tiered-CVD ingestion..."}
     {"event": "integrity", "data": "🔬 Running post-ingest integrity checks..."}
-    {"event": "done",      "data": "✅ All lakes updated. Main: 30, Beta: 30"}
-    {"event": "error",     "data": "[BETA] ❌ Data lake update failed: ..."}
+    {"event": "done",      "data": "✅ Lake updated. Main: 30"}
+    {"event": "error",     "data": "[MAIN] ❌ Data lake update failed: ..."}
 """
 
 from __future__ import annotations
@@ -30,13 +25,11 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from lake_integrity import run_integrity_checks_silent
-from services import whale_beta_service, whale_main_service
+from services import whale_main_service
 
-# Ordered list of (label, service_module) — ingested sequentially so a single
-# temp file can be shared without race conditions.
+# BETA lake ingestion disabled — beta algorithm will be redesigned before re-enabling.
 _LAKES = [
     ("MAIN", whale_main_service),
-    ("BETA", whale_beta_service),
 ]
 
 
@@ -52,8 +45,8 @@ async def _run_integrity_async() -> tuple[bool, list[str]]:
 
 async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
     """
-    Ingests one CSV into MAIN and BETA lakes sequentially, then runs
-    integrity checks. Cleans up the temp file after all ingestions complete.
+    Ingests one CSV into the MAIN lake, then runs integrity checks.
+    Cleans up the temp file after ingestion completes.
 
     Args:
         csv_path (str): Absolute path to the (temporary) uploaded CSV file.
@@ -105,11 +98,8 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
     except Exception as exc:
         yield {"event": "integrity", "data": f"⚠️ Integrity checks error: {exc}"}
 
-    counts = {
-        "main": whale_main_service.get_lake_session_count(),
-        "beta": whale_beta_service.get_lake_session_count(),
-    }
+    main_count = whale_main_service.get_lake_session_count()
     yield {
         "event": "done",
-        "data": (f"✅ All lakes updated. Main: {counts['main']} | Beta: {counts['beta']}"),
+        "data": f"✅ Lake updated. Main: {main_count}",
     }

@@ -22,13 +22,13 @@ DP NET CVD COMPUTATION NOTE:
     whale_pool_lake.parquet stores ``DP_Weighted_Net_CVD`` and ``DP_CVD_Intraday``
     as structurally null columns (they are populated at analysis-render time by
     apply_dynamic_noise_floor() in whale_pool_feed.py, not persisted to the lake).
-    The six tier columns (DP_CVD_Intraday_t10k_50k … DP_CVD_Intraday_t5m_plus)
+    The six tier columns (DP_CVD_Intraday_t10k_50k … DP_CVD_Intraday_t25m_plus)
     and DP_CVD_Block ARE persisted and carry all the raw signal.
 
     This service computes two CVD aggregates from the available columns:
         dp_intraday_cvd_institutional
-            = sum of the four institutional tiers (>= $150k per trade):
-              t150k_500k + t500k_2m + t2m_5m + t5m_plus
+            = sum of the institutional tiers (>= $150k per trade):
+              t150k_500k + t500k_2m + t2m_5m + t5m_10m + t10m_25m + t25m_plus
             Excludes t10k_50k and t50k_150k (retail/fragmentation noise),
             consistent with the $150k institutional floor in whale_pool_feed.py.
 
@@ -57,7 +57,7 @@ DUAL-STREAM BIAS NOTE:
             UI shows as its "bullish" headline when price is falling.
 
         dp_intraday_bias_label
-            Bias from the four institutional intraday tiers (>= $150k) only.
+            Bias from the six institutional intraday tiers (>= $150k) only.
             Captures the directional flow of large but non-block DP prints.
 
         dp_bias_label  (primary — used for CONVERGENT/DIVERGENT classification)
@@ -120,7 +120,9 @@ _INST_INTRADAY_TIERS: list[str] = [
     "DP_CVD_Intraday_t150k_500k",
     "DP_CVD_Intraday_t500k_2m",
     "DP_CVD_Intraday_t2m_5m",
-    "DP_CVD_Intraday_t5m_plus",
+    "DP_CVD_Intraday_t5m_10m",
+    "DP_CVD_Intraday_t10m_25m",
+    "DP_CVD_Intraday_t25m_plus",
 ]
 
 _BLOCK_CVD_COL = "DP_CVD_Block"
@@ -199,7 +201,7 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
     Computes:
         - dp_sessions_count              : actual sessions found in window
         - dp_first/last_date             : calendar span of the window
-        - dp_intraday_cvd_institutional  : sum of four institutional intraday tiers
+        - dp_intraday_cvd_institutional  : sum of six institutional intraday tiers
         - dp_block_cvd_sum               : sum of VWAP block CVD
         - dp_computed_net_cvd            : intraday_inst + block (primary DP signal)
         - dp_block_net_vol               : dp_block_buy_vol - dp_block_sell_vol
@@ -216,13 +218,15 @@ def _aggregate_window(windowed: pl.DataFrame) -> pl.DataFrame:
         pl.DataFrame: One row per ticker with all aggregated DP metrics.
     """
     # Build the institutional intraday CVD expression by explicitly chaining
-    # the four tier columns (>= $150k each). fill_null(0.0) prevents a single
+    # the six tier columns (>= $150k each). fill_null(0.0) prevents a single
     # zero-activity session from nullifying the entire sum.
     intraday_inst_expr = (
         pl.col("DP_CVD_Intraday_t150k_500k").fill_null(0.0)
         + pl.col("DP_CVD_Intraday_t500k_2m").fill_null(0.0)
         + pl.col("DP_CVD_Intraday_t2m_5m").fill_null(0.0)
-        + pl.col("DP_CVD_Intraday_t5m_plus").fill_null(0.0)
+        + pl.col("DP_CVD_Intraday_t5m_10m").fill_null(0.0)
+        + pl.col("DP_CVD_Intraday_t10m_25m").fill_null(0.0)
+        + pl.col("DP_CVD_Intraday_t25m_plus").fill_null(0.0)
     )
 
     agg = (

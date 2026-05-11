@@ -67,7 +67,7 @@ This is **not** a price prediction model. It answers:
 | `passive_vol_pct` | `DP_Weighted_Passive_Vol / DP_Total_Vol_Raw` |
 | `regime_streak` | Consecutive sessions in the current regime |
 | `intraday_vs_block_divergence` | Sign divergence between `DP_CVD_Intraday` and `DP_CVD_Block` |
-| `t5m_plus_dominance` | `DP_CVD_Intraday_t5m_plus` share of total intraday CVD |
+| `high_tier_dominance` | `DP_CVD_Intraday_t5m_10m + t10m_25m + t25m_plus` share of total intraday CVD |
 | `dp_dominance_delta` | 5-day dominance vs 20-day dominance |
 
 ### Label

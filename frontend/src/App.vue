@@ -10,6 +10,7 @@ import {
   BookOpen,
   TestTube2,
   TrendingUp,
+  ShieldAlert,
   LogOut,
   User,
 } from "lucide-vue-next";
@@ -19,12 +20,14 @@ import DataTicker from "./components/DataTicker.vue";
 import DataReadinessBanner from "./components/DataReadinessBanner.vue";
 import { useAuthStore } from "./stores/authStore";
 import { useDataReadinessStore } from "./stores/dataReadinessStore";
+import { useWatchlistStore } from "./stores/watchlistStore";
 
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const authStore = useAuthStore();
 const readinessStore = useDataReadinessStore();
+const watchlistStore = useWatchlistStore();
 
 // Rehydrate user profile on app load (token already in localStorage).
 // If the server rejects the token (e.g. after a restart), clear tokens and
@@ -39,6 +42,7 @@ onMounted(async () => {
   }
   if (authStore.isAuthenticated) {
     readinessStore.fetchReadiness();
+    watchlistStore.fetchWatchlist();
   }
 });
 
@@ -84,6 +88,13 @@ const tabs = [
     path: "/assistant",
     icon: Bot,
     accent: "text-violet-400",
+  },
+  {
+    name: "margin",
+    labelKey: "nav.margin",
+    path: "/margin",
+    icon: ShieldAlert,
+    accent: "text-red-400",
   },
 ];
 

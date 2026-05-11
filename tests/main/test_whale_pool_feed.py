@@ -305,14 +305,16 @@ class TestVectorizedTierFiltering:
                 "t150k_500k": [300.0],  # included: 150k >= 150k  ✓
                 "t500k_2m": [400.0],  # included
                 "t2m_5m": [500.0],  # included
-                "t5m_plus": [600.0],  # included
+                "t5m_10m": [600.0],  # included: 5M >= 150k
+                "t10m_25m": [0.0],
+                "t25m_plus": [0.0],
             },
         )
         result = self._apply_vectorized(df)
         assert float(result.iloc[0]) == pytest.approx(1800.0)  # 300+400+500+600
 
     def test_floor_500k_only_large_blocks(self):
-        """Floor=$500k → only t500k_2m, t2m_5m, t5m_plus included."""
+        """Floor=$500k → only t500k_2m, t2m_5m, t5m_10m, t10m_25m, t25m_plus included."""
         df = self._make_df(
             floors=[500_000.0],
             tier_values={
@@ -321,7 +323,9 @@ class TestVectorizedTierFiltering:
                 "t150k_500k": [300.0],
                 "t500k_2m": [400.0],
                 "t2m_5m": [500.0],
-                "t5m_plus": [600.0],
+                "t5m_10m": [600.0],
+                "t10m_25m": [0.0],
+                "t25m_plus": [0.0],
             },
         )
         result = self._apply_vectorized(df)
@@ -331,7 +335,7 @@ class TestVectorizedTierFiltering:
         """
         KEY TEST: Each row must use its own floor.
         Row 0: floor=$50k  → all tiers from t50k_150k up included
-        Row 1: floor=$500k → only t500k_2m, t2m_5m, t5m_plus included
+        Row 1: floor=$500k → only t500k_2m, t2m_5m, t5m_10m, t10m_25m, t25m_plus included
         NVDA in 2024 vs 2026 scenario.
         """
         df = self._make_df(
@@ -342,7 +346,9 @@ class TestVectorizedTierFiltering:
                 "t150k_500k": [300.0, 300.0],  # row0: incl, row1: excl
                 "t500k_2m": [400.0, 400.0],  # row0: incl, row1: incl
                 "t2m_5m": [500.0, 500.0],  # row0: incl, row1: incl
-                "t5m_plus": [600.0, 600.0],  # row0: incl, row1: incl
+                "t5m_10m": [600.0, 600.0],  # row0: incl (5M>=50k), row1: incl (5M>=500k)
+                "t10m_25m": [0.0, 0.0],
+                "t25m_plus": [0.0, 0.0],
             },
         )
         result = self._apply_vectorized(df)
@@ -364,7 +370,9 @@ class TestVectorizedTierFiltering:
                 "t150k_500k": [300.0, 300.0],
                 "t500k_2m": [400.0, 400.0],
                 "t2m_5m": [500.0, 500.0],
-                "t5m_plus": [600.0, 600.0],
+                "t5m_10m": [600.0, 600.0],
+                "t10m_25m": [0.0, 0.0],
+                "t25m_plus": [0.0, 0.0],
             },
         )
         # Vectorized (correct)
@@ -383,15 +391,16 @@ class TestVectorizedTierFiltering:
 
     def test_floor_above_all_tiers_gives_zero(self):
         """Floor > all tier lower bounds → zero CVD (no signal at this liquidity level)."""
+        # Must exceed the highest tier lower bound ($25M) to exclude all tiers.
         df = self._make_df(
-            floors=[10_000_000.0],
+            floors=[30_000_000.0],
             tier_values={name: [500.0] for _, _, name in wpf.TIER_BOUNDARIES},
         )
         result = self._apply_vectorized(df)
         assert float(result.iloc[0]) == pytest.approx(0.0)
 
     def test_missing_tier_columns_treated_as_zero(self):
-        """Absent tier columns (legacy lake) contribute 0 — no KeyError."""
+        """Absent tier columns contribute 0 — no KeyError."""
         df = pd.DataFrame(
             {
                 "Dynamic_Noise_Floor_USD": [150_000.0],
@@ -409,7 +418,7 @@ class TestVectorizedTierFiltering:
             tier_values={
                 "t150k_500k": [-300.0],
                 "t500k_2m": [-400.0],
-                "t5m_plus": [-100.0],
+                "t5m_10m": [-100.0],
             },
         )
         result = self._apply_vectorized(df)
@@ -647,8 +656,8 @@ class TestConstants:
     def test_exclude_always_includes_oos(self):
         assert "sold_out_of_sequence" in wpf.EXCLUDE_ALWAYS
 
-    def test_six_tier_boundaries_defined(self):
-        assert len(wpf.TIER_BOUNDARIES) == 6
+    def test_eight_tier_boundaries_defined(self):
+        assert len(wpf.TIER_BOUNDARIES) == 8
 
 
 # ===========================================================================
@@ -1095,3 +1104,343 @@ class TestEma10dCvd:
         actual_20d = df["DP_Weighted_Net_CVD"].rolling(window=20, min_periods=5).sum().iloc[-1]
         assert actual_5d == pytest.approx(expected_5d)
         assert actual_20d == pytest.approx(expected_20d)
+
+
+# ===========================================================================
+# 13. Late Async Guard — regression tests (security patch)
+# ===========================================================================
+
+
+class TestLateAsyncGuard:
+    """Regression tests for the LATE_ASYNC stream bucket.
+
+    A row qualifies as LATE_ASYNC when it would otherwise be classified as
+    INTRADAY and its trade time is more than LATE_ASYNC_MIN_SECONDS_FROM_CLOSE
+    (1800 s / 30 min) before REGULAR_SESSION_CLOSE_SECONDS (16:00:00).
+
+    Guard invariants:
+        - LATE_ASYNC rows contribute to DP_Total_Vol_Raw (raw daily volume kept)
+        - LATE_ASYNC rows do NOT contribute to any DP_CVD_Intraday_t* column
+        - LATE_ASYNC rows do NOT feed DP_Weighted_Net_CVD
+        - LATE_ASYNC rows do NOT increment DP_Whale_Trade_Count
+        - Signed flow is stored in additive DP_CVD_LateAsync_t* tier columns
+
+    All five tests are expected to be RED until whale_pool_feed.py is patched.
+    """
+
+    # --- Test 1: Extreme Stale Print Goes To LATE_ASYNC -------
+    def test_stale_print_lands_in_late_async_tier_not_intraday(self, csv_stale_print, tmp_path):
+        """Stale midday print at 11:00:00 must appear in DP_CVD_LateAsync_t* only.
+
+        Expected after patch:
+            DP_CVD_LateAsync_t150k_500k > 0  (signed BUY landed here)
+            DP_CVD_Intraday_t150k_500k == 0  (clean intraday tier uncontaminated)
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_stale_print, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
+
+        assert "DP_CVD_LateAsync_t150k_500k" in df.columns, (
+            "DP_CVD_LateAsync_t150k_500k column missing — LATE_ASYNC patch not applied"
+        )
+        assert float(df["DP_CVD_LateAsync_t150k_500k"][0]) > 0.0, (
+            "Stale BUY at 11:00:00 must produce positive late-async CVD in t150k_500k tier"
+        )
+        assert float(df["DP_CVD_Intraday_t150k_500k"][0]) == 0.0, (
+            "Stale print must not contaminate clean intraday tier"
+        )
+
+    # --- Test 2: Volume Is Preserved ---------------------------
+    def test_stale_print_volume_preserved_in_total_vol_raw(self, csv_stale_print, tmp_path):
+        """DP_Total_Vol_Raw must still account for the full size of a LATE_ASYNC row.
+
+        Ensures the guard does not accidentally discard raw daily volume.
+        The lake schema must also carry the new late-async tier column.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_stale_print, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
+
+        assert "DP_CVD_LateAsync_t150k_500k" in df.columns, (
+            "DP_CVD_LateAsync_t150k_500k column missing — lake schema not updated"
+        )
+        assert int(df["DP_Total_Vol_Raw"][0]) == 3000, (
+            f"Expected raw volume 3000 (size of the stale print), got {df['DP_Total_Vol_Raw'][0]}"
+        )
+
+    # --- Test 3: Stale Print Does Not Feed Weighted CVD --------
+    def test_stale_print_does_not_contaminate_intraday_cvd(self, csv_stale_print, tmp_path):
+        """Core regression: a stale-only session must yield zero clean intraday CVD.
+
+        When the only row in the day is a stale midday print (time = 11:00:00),
+        every DP_CVD_Intraday_t* column must be exactly 0.0.  This proves the
+        false close-of-session accumulation signal is fully eliminated.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_stale_print, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
+
+        for _, _, name in wpf.TIER_BOUNDARIES:
+            col = f"DP_CVD_Intraday_{name}"
+            actual = float(df[col][0])
+            assert actual == 0.0, (
+                f"Stale print must not contribute to {col} "
+                f"(current value: {actual} — LATE_ASYNC guard not active)"
+            )
+
+    # --- Test 4: Legitimate Close-Window Trade Still Works -----
+    def test_close_window_buy_stays_in_intraday_not_late_async(
+        self, csv_close_window_buy, tmp_path
+    ):
+        """Aggressive BUY at 15:45:00 (within 30 min of close) must remain INTRADAY.
+
+        15:45:00 → seconds_to_close = 57600 − 56700 = 900 s < 1800 s threshold.
+        Expected after patch:
+            DP_CVD_Intraday_t150k_500k > 0  (trade stays in clean stream)
+            DP_CVD_LateAsync_t150k_500k == 0  (not mis-classified as stale)
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_close_window_buy, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "AAPL")
+
+        assert "DP_CVD_LateAsync_t150k_500k" in df.columns, (
+            "DP_CVD_LateAsync_t150k_500k column missing — LATE_ASYNC patch not applied"
+        )
+        assert float(df["DP_CVD_Intraday_t150k_500k"][0]) > 0.0, (
+            "Close-window BUY at 15:45:00 must remain in clean intraday tier"
+        )
+        assert float(df["DP_CVD_LateAsync_t150k_500k"][0]) == 0.0, (
+            "Close-window BUY at 15:45:00 must not be mis-classified as LATE_ASYNC"
+        )
+
+    # --- Test 5: Older Lakes Remain Readable -------------------
+    def test_older_lakes_without_late_async_columns_remain_readable(self, tmp_path):
+        """get_data_from_lake must backfill DP_CVD_LateAsync_t* to 0.0 for old lakes.
+
+        Ensures backwards compatibility: existing lake files that pre-date the
+        LATE_ASYNC patch are read without errors, with all new columns defaulting
+        to 0.0 so downstream analysis is unaffected.
+        """
+        lake = str(tmp_path / "old_lake.parquet")
+        pl.DataFrame(
+            {
+                "ticker": ["AAPL"],
+                "date": ["2026-03-10"],
+                "DP_Total_Vol_Raw": [100_000],
+                "DP_Weighted_Net_CVD": [50_000.0],
+                "DP_Weighted_Passive_Vol": [10_000.0],
+            }
+        ).write_parquet(lake)
+
+        result = wpf.get_data_from_lake("AAPL", lake)
+
+        for _, _, name in wpf.TIER_BOUNDARIES:
+            col = f"DP_CVD_LateAsync_{name}"
+            assert col in result.columns, (
+                f"{col} missing from get_data_from_lake output — "
+                "backfill not implemented in OPTIONAL_COLS"
+            )
+            assert float(result[col].iloc[0]) == 0.0, (
+                f"{col} must be backfilled to 0.0 for pre-patch lake files"
+            )
+
+
+# ===========================================================================
+# 14. High-Tier Resolution — regression tests (t5m_plus → 3-bucket split)
+# ===========================================================================
+
+
+class TestHighTierResolution:
+    """Regression tests for the t5m_plus split into t5m_10m / t10m_25m / t25m_plus.
+
+    Root cause:
+        The old single t5m_plus bucket (lo=$5M, hi=+inf) was excluded as a whole
+        when Dynamic_Noise_Floor_USD > $5M.  SPY (~$23M floor), AAPL (~$5.5M),
+        NVDA (~$14M), MSFT (~$6.6M) all had cvd_intraday_20d == 0 as a result.
+
+    Fix:
+        Split into t5m_10m ($5M–$10M), t10m_25m ($10M–$25M), t25m_plus ($25M+).
+        The existing mask rule (tier_lo >= floor) is preserved unchanged; the
+        higher resolution now lets individual sub-buckets survive above the floor.
+    """
+
+    def _sum_intraday_tiers_above(self, df: pl.DataFrame, floor: float) -> float:
+        """Sum DP_CVD_Intraday_t* columns whose lower bound >= floor."""
+        total = 0.0
+        for lo, _, name in wpf.TIER_BOUNDARIES:
+            col = f"DP_CVD_Intraday_{name}"
+            if lo >= floor and col in df.columns:
+                total += float(df[col][0])
+        return total
+
+    # --- Test 1: $10M–$25M print survives above $5.5M floor (AAPL scenario) ---
+    def test_t10m_25m_buy_survives_5_5m_floor(self, csv_intraday_t10m_25m_buy, tmp_path):
+        """$15M intraday BUY lands in t10m_25m; floor $5.5M must not exclude it.
+
+        AAPL-like scenario: noise floor ~$5.5M used to zero all t5m_plus signal.
+        After the split, t10m_25m (lo=$10M >= $5.5M) must survive.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_intraday_t10m_25m_buy, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "NVDA")
+
+        assert "DP_CVD_Intraday_t10m_25m" in df.columns, (
+            "DP_CVD_Intraday_t10m_25m column missing — tier split not applied"
+        )
+        assert float(df["DP_CVD_Intraday_t10m_25m"][0]) > 0.0, (
+            "$15M BUY must produce positive CVD in t10m_25m tier"
+        )
+        # Filtered sum with floor=$5.5M: t10m_25m (lo=$10M >= $5.5M) included
+        cvd_filtered = self._sum_intraday_tiers_above(df, 5_500_000.0)
+        assert cvd_filtered > 0.0, (
+            "Filtered CVD with $5.5M floor must be non-zero for $15M print "
+            "(t10m_25m lo=$10M >= $5.5M)"
+        )
+
+    # --- Test 2: $25M+ print survives above $23M floor (SPY scenario) ---
+    def test_t25m_plus_buy_survives_23m_floor(self, csv_intraday_t25m_plus_buy, tmp_path):
+        """$30M intraday BUY lands in t25m_plus; floor $23M must not exclude it.
+
+        SPY-like scenario: noise floor ~$23M used to zero all t5m_plus signal.
+        After the split, t25m_plus (lo=$25M >= $23M) must survive.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_intraday_t25m_plus_buy, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "SPY")
+
+        assert "DP_CVD_Intraday_t25m_plus" in df.columns, (
+            "DP_CVD_Intraday_t25m_plus column missing — tier split not applied"
+        )
+        assert float(df["DP_CVD_Intraday_t25m_plus"][0]) > 0.0, (
+            "$30M BUY must produce positive CVD in t25m_plus tier"
+        )
+        cvd_filtered = self._sum_intraday_tiers_above(df, 23_000_000.0)
+        assert cvd_filtered > 0.0, (
+            "Filtered CVD with $23M floor must be non-zero for $30M print "
+            "(t25m_plus lo=$25M >= $23M)"
+        )
+
+    # --- Test 3: $5M–$10M print is excluded above $5.5M floor ---
+    def test_t5m_10m_excluded_above_5_5m_floor(self, tmp_csv_path, tmp_path):
+        """$7M intraday BUY lands in t5m_10m; floor $5.5M must exclude it (5M < 5.5M).
+
+        Verifies that the new tier split still respects the dynamic noise floor
+        and does not blindly include everything >= $5M.
+        """
+        from tests.conftest import _base_row
+
+        csv_path = tmp_csv_path(
+            [
+                _base_row(
+                    ticker="TEST7M",
+                    time="15:35:00",
+                    price="70.15",  # above ask=70.10 → dir_intraday=+1
+                    size="100000",
+                    premium="7000000.00",
+                    nbbo_bid="69.90",
+                    nbbo_ask="70.10",
+                ),
+            ]
+        )
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_path, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "TEST7M")
+
+        assert float(df["DP_CVD_Intraday_t5m_10m"][0]) > 0.0, (
+            "$7M BUY must be stored in t5m_10m (lo=$5M covers $5M–$10M)"
+        )
+        # Floor = $5.5M → t5m_10m (lo=$5M) is EXCLUDED (5M < 5.5M)
+        cvd_filtered = self._sum_intraday_tiers_above(df, 5_500_000.0)
+        assert cvd_filtered == 0.0, "t5m_10m (lo=$5M) must be excluded when floor=$5.5M (5M < 5.5M)"
+
+    # --- Test 4: LATE_ASYNC high-tier rows stay out of clean intraday ---
+    def test_late_async_t10m_25m_does_not_contaminate_intraday(
+        self, csv_late_async_t10m_25m_buy, tmp_path
+    ):
+        """$15M BUY at 11:00:00 (LATE_ASYNC) must land in DP_CVD_LateAsync_t10m_25m only.
+
+        Verifies that the LATE_ASYNC security boundary still applies after the
+        tier schema expansion — high-value stale prints must not pollute the
+        clean intraday stream regardless of their dollar size.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_late_async_t10m_25m_buy, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "NVDA")
+
+        assert "DP_CVD_LateAsync_t10m_25m" in df.columns, (
+            "DP_CVD_LateAsync_t10m_25m column missing — late-async tier split not applied"
+        )
+        assert float(df["DP_CVD_LateAsync_t10m_25m"][0]) > 0.0, (
+            "$15M late-async BUY must appear in DP_CVD_LateAsync_t10m_25m"
+        )
+        assert float(df["DP_CVD_Intraday_t10m_25m"][0]) == 0.0, (
+            "Late-async BUY must not contaminate DP_CVD_Intraday_t10m_25m"
+        )
+        assert int(df["DP_Total_Vol_Raw"][0]) == 100_000, (
+            "DP_Total_Vol_Raw must still count the LATE_ASYNC volume"
+        )
+
+    # --- Test 5: LATE_ASYNC t25m_plus rows stay out of clean intraday ---
+    def test_late_async_t25m_plus_does_not_contaminate_intraday(
+        self, csv_late_async_t25m_plus_buy, tmp_path
+    ):
+        """$30M BUY at 11:00:00 (LATE_ASYNC) must land in DP_CVD_LateAsync_t25m_plus only.
+
+        Mirrors test_late_async_t10m_25m_does_not_contaminate_intraday for the
+        t25m_plus bucket (lo=$25M).  Confirms the LATE_ASYNC guard applies
+        across all three high-tier split buckets.
+        """
+        lake = str(tmp_path / "lake.parquet")
+        wpf.update_data_lake(csv_late_async_t25m_plus_buy, lake)
+        df = pl.read_parquet(lake).filter(pl.col("ticker") == "SPY")
+
+        assert "DP_CVD_LateAsync_t25m_plus" in df.columns, (
+            "DP_CVD_LateAsync_t25m_plus column missing — late-async tier split not applied"
+        )
+        assert float(df["DP_CVD_LateAsync_t25m_plus"][0]) > 0.0, (
+            "$30M late-async BUY must appear in DP_CVD_LateAsync_t25m_plus"
+        )
+        assert float(df["DP_CVD_Intraday_t25m_plus"][0]) == 0.0, (
+            "Late-async BUY must not contaminate DP_CVD_Intraday_t25m_plus"
+        )
+        assert int(df["DP_Total_Vol_Raw"][0]) == 100_000, (
+            "DP_Total_Vol_Raw must still count the LATE_ASYNC volume"
+        )
+
+    # --- Test 6: Old lake without split columns remains readable ---
+    def test_older_lake_without_split_columns_is_backfilled(self, tmp_path):
+        """get_data_from_lake must backfill t5m_10m / t10m_25m / t25m_plus to 0 for old lakes.
+
+        Old parquets contain t5m_plus but not the three new split columns.
+        Backwards-compatible reading means: no crash, all new columns present, values = 0.
+        (t5m_plus was NOT semantically split — data from that era is not reconstructible.)
+        """
+        lake = str(tmp_path / "old_lake_t5m_plus.parquet")
+        pl.DataFrame(
+            {
+                "ticker": ["SPY"],
+                "date": ["2026-01-10"],
+                "DP_Total_Vol_Raw": [50_000_000],
+                "DP_CVD_Intraday_t10k_50k": [0.0],
+                "DP_CVD_Intraday_t50k_150k": [0.0],
+                "DP_CVD_Intraday_t150k_500k": [100_000.0],
+                "DP_CVD_Intraday_t500k_2m": [200_000.0],
+                "DP_CVD_Intraday_t2m_5m": [300_000.0],
+                "DP_CVD_Intraday_t5m_plus": [500_000.0],  # old schema
+            }
+        ).write_parquet(lake)
+
+        result = wpf.get_data_from_lake("SPY", lake)
+
+        for new_col in [
+            "DP_CVD_Intraday_t5m_10m",
+            "DP_CVD_Intraday_t10m_25m",
+            "DP_CVD_Intraday_t25m_plus",
+            "DP_CVD_LateAsync_t5m_10m",
+            "DP_CVD_LateAsync_t10m_25m",
+            "DP_CVD_LateAsync_t25m_plus",
+        ]:
+            assert new_col in result.columns, (
+                f"{new_col} must be backfilled to 0 for pre-split lake files"
+            )
+            assert float(result[new_col].iloc[0]) == 0.0

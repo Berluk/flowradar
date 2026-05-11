@@ -15,7 +15,7 @@ lsof -ti:5173 | xargs kill -9 2>/dev/null; sleep 0.3
 # ── Backend (Django ASGI — port 8000) ────────────────────────
 echo "▶ Starting backend  → http://localhost:8000"
 DJANGO_SETTINGS_MODULE=flowradar.settings.development \
-nohup "$REPO/.venv/bin/python" -m uvicorn flowradar.asgi:application --port 8000 --reload \
+nohup "$REPO/.venv/bin/python" -m uvicorn flowradar.asgi:application --port 8000 --reload --timeout-keep-alive 600 \
     > /tmp/whalepool_backend.log 2>&1 &
 echo $! > "$PID_DIR/backend.pid"
 

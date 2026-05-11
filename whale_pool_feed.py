@@ -74,7 +74,9 @@ TIER_BOUNDARIES = [
     (150_000, 500_000, "t150k_500k"),  # $150k–$500k: standard institutional slice
     (500_000, 2_000_000, "t500k_2m"),  # $500k–$2M:   block trade
     (2_000_000, 5_000_000, "t2m_5m"),  # $2M–$5M:     large block
-    (5_000_000, float("inf"), "t5m_plus"),  # $5M+:        whale
+    (5_000_000, 10_000_000, "t5m_10m"),  # $5M–$10M:   large whale
+    (10_000_000, 25_000_000, "t10m_25m"),  # $10M–$25M: mega whale
+    (25_000_000, float("inf"), "t25m_plus"),  # $25M+:     ultra whale
 ]
 # Trades < $10k = pure retail/PFOF — excluded entirely (direction is random)
 TIER_HARD_FLOOR_USD = 10_000
@@ -104,6 +106,14 @@ EXCLUDE_ALWAYS = [
 
 # Backwards-compatibility alias — analysis code still references this for display
 INTRADAY_MIN_USD = 150_000
+
+# Late Async Guard — security patch (see docs/improvement/late-async-guard-plan.md)
+# A would-be INTRADAY row is reclassified as LATE_ASYNC when its embedded execution
+# time is more than 30 minutes before the regular session close (16:00:00 ET).
+# This prevents stale midday prints from contaminating clean closing CVD while
+# preserving their contribution to DP_Total_Vol_Raw (raw daily volume).
+REGULAR_SESSION_CLOSE_SECONDS: int = 16 * 60 * 60  # 57600 s = 16:00:00 ET
+LATE_ASYNC_MIN_SECONDS_FROM_CLOSE: int = 30 * 60  # 1800 s  = 30-minute guard window
 
 # Audit fix #2: Lee-Ready on EOD dark pool data is weak — ~60-70% of DP volume executes
 # within the spread and the remainder is contaminated by sub-penny price improvement.
@@ -285,7 +295,9 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
             DP_CVD_Intraday_t150k_500k  — $150k–$500k (standard institutional slice)
             DP_CVD_Intraday_t500k_2m    — $500k–$2M   (block trade)
             DP_CVD_Intraday_t2m_5m      — $2M–$5M     (large block)
-            DP_CVD_Intraday_t5m_plus    — $5M+         (whale)
+            DP_CVD_Intraday_t5m_10m     — $5M–$10M     (large whale)
+            DP_CVD_Intraday_t10m_25m    — $10M–$25M    (mega whale)
+            DP_CVD_Intraday_t25m_plus   — $25M+         (ultra whale)
 
         At analysis time, apply_dynamic_noise_floor() sums only the tiers above the
         ADV-based dynamic threshold — giving a truly dynamic noise floor without
@@ -332,7 +344,35 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
                 )
             )
 
-        # --- STEP 4: Stream classification (EXCLUDE / NEUTRAL / BLOCK / INTRADAY) ---
+        # --- STEP 3.5: Parse time → seconds-from-midnight for Late Async Guard ---
+        # Compute _trade_seconds only when the column is present and well-formed.
+        # Rows with unparseable times get None and are treated as standard INTRADAY.
+        if "time" in schema:
+            df_raw = df_raw.with_columns(
+                pl.when(pl.col("time").str.contains(r"^\d{2}:\d{2}:\d{2}$"))
+                .then(
+                    pl.col("time").str.split(":").list.get(0).cast(pl.Int64) * 3600
+                    + pl.col("time").str.split(":").list.get(1).cast(pl.Int64) * 60
+                    + pl.col("time").str.split(":").list.get(2).cast(pl.Int64)
+                )
+                .otherwise(pl.lit(None, dtype=pl.Int64))
+                .alias("_trade_seconds")
+            )
+        else:
+            df_raw = df_raw.with_columns(pl.lit(None, dtype=pl.Int64).alias("_trade_seconds"))
+
+        # _is_late_async = True when trade time is valid AND more than 30 min before close.
+        df_raw = df_raw.with_columns(
+            (
+                pl.col("_trade_seconds").is_not_null()
+                & (
+                    (REGULAR_SESSION_CLOSE_SECONDS - pl.col("_trade_seconds"))
+                    > LATE_ASYNC_MIN_SECONDS_FROM_CLOSE
+                )
+            ).alias("_is_late_async")
+        )
+
+        # --- STEP 4: Stream classification (EXCLUDE / NEUTRAL / BLOCK / LATE_ASYNC / INTRADAY) ---
         df_raw = df_raw.with_columns(
             pl.when(
                 pl.col("ext_hour_sold_codes").is_in(EXCLUDE_ALWAYS)
@@ -346,6 +386,8 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
                 | pl.col("trade_code").is_in(BLOCK_TRADE_CODES)
             )
             .then(pl.lit("BLOCK"))
+            .when(pl.col("_is_late_async"))
+            .then(pl.lit("LATE_ASYNC"))
             .otherwise(pl.lit("INTRADAY"))
             .alias("stream")
         )
@@ -358,7 +400,7 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
             )
         )
         df_raw = df_raw.with_columns(
-            pl.when(pl.col("stream") != "INTRADAY")
+            pl.when(~pl.col("stream").is_in(["INTRADAY", "LATE_ASYNC"]))
             .then(pl.lit(None, dtype=pl.Int8))
             .when(pl.col("trade_value") < TIER_HARD_FLOOR_USD)
             .then(pl.lit(None, dtype=pl.Int8))
@@ -473,7 +515,7 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
             .alias("passive_size"),
         )
 
-        # --- STEP 7: Daily aggregation — tiered intraday CVD + block CVD ---
+        # --- STEP 7: Daily aggregation — tiered intraday CVD + block CVD + late-async CVD ---
         tier_aggs = []
         for lo, hi, name in TIER_BOUNDARIES:
             col_name = f"DP_CVD_Intraday_{name}"
@@ -485,6 +527,20 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
                 & pl.col("dir_intraday").is_not_null()
             )
             tier_aggs.append(pl.col("cvd_intraday").filter(mask).sum().alias(col_name))
+
+        # Late-async tier aggregations — mirrors intraday layout but gated on LATE_ASYNC stream.
+        # These rows are intentionally excluded from DP_Weighted_Net_CVD.
+        late_async_tier_aggs = []
+        for lo, hi, name in TIER_BOUNDARIES:
+            col_name = f"DP_CVD_LateAsync_{name}"
+            hi_expr = (pl.col("trade_value") < hi) if hi != float("inf") else pl.lit(True)
+            mask = (
+                (pl.col("stream") == "LATE_ASYNC")
+                & (pl.col("trade_value") >= lo)
+                & hi_expr
+                & pl.col("dir_intraday").is_not_null()
+            )
+            late_async_tier_aggs.append(pl.col("cvd_intraday").filter(mask).sum().alias(col_name))
 
         daily = df_raw.group_by(["ticker", "date"]).agg(
             pl.col("size").cast(pl.Int64).sum().alias("DP_Total_Vol_Raw"),
@@ -515,6 +571,7 @@ def update_data_lake(csv_filepath: str, lake_filepath: str = LAKE_FILE) -> None:
             .sum()
             .alias("DP_Block_Sell_Vol"),
             *tier_aggs,
+            *late_async_tier_aggs,
         )
 
         new_data = daily
@@ -552,7 +609,7 @@ def get_data_from_lake(ticker: str, lake_filepath: str = LAKE_FILE) -> pd.DataFr
     """
     Reads Dark Pool data for a single ticker from the Parquet lake.
 
-    Backfills all tier columns and legacy columns to 0 for backwards compatibility.
+    Backfills optional columns to 0 for backwards compatibility.
 
     Args:
         ticker (str): Stock ticker symbol (e.g. 'AAPL').
@@ -567,7 +624,6 @@ def get_data_from_lake(ticker: str, lake_filepath: str = LAKE_FILE) -> pd.DataFr
 
     # All columns that may be absent in older lake files — backfill with 0
     OPTIONAL_COLS: dict[str, float] = {
-        # Legacy single-value intraday CVD (kept for display/backwards compat)
         "DP_CVD_Intraday": 0.0,
         "DP_Weighted_Net_CVD": 0.0,
         # Block stream
@@ -580,6 +636,8 @@ def get_data_from_lake(ticker: str, lake_filepath: str = LAKE_FILE) -> pd.DataFr
         "DP_Block_Sell_Vol": 0.0,
         # Tier columns
         **{f"DP_CVD_Intraday_{name}": 0.0 for _, _, name in TIER_BOUNDARIES},
+        # Late-async tier columns (added by Late Async Guard patch)
+        **{f"DP_CVD_LateAsync_{name}": 0.0 for _, _, name in TIER_BOUNDARIES},
     }
 
     try:
@@ -812,6 +870,9 @@ def compute_flow_summary(ticker: str, min_dom: float = 15.0, force_min_dom: bool
         df["Rolling_20D_Weighted_CVD"] = (
             df["DP_Weighted_Net_CVD"].rolling(window=20, min_periods=5).sum()
         )
+        df["Rolling_60D_Weighted_CVD"] = (
+            df["DP_Weighted_Net_CVD"].rolling(window=60, min_periods=10).sum()
+        )
         df["Rolling_5D_Total_Vol_Raw"] = (
             df["DP_Total_Vol_Raw"].rolling(window=5, min_periods=1).sum()
         )
@@ -838,6 +899,7 @@ def compute_flow_summary(ticker: str, min_dom: float = 15.0, force_min_dom: bool
         df["EMA_10D_CVD"] = df["DP_Weighted_Net_CVD"].ewm(span=10, adjust=False).mean()
 
         recent_20d = df.tail(20)
+        recent_60d = df.tail(60)
         current_regime = str(df["Swing_Regime"].iloc[-1])
 
         regime_series = df["Swing_Regime"].values[::-1]
@@ -891,6 +953,18 @@ def compute_flow_summary(ticker: str, min_dom: float = 15.0, force_min_dom: bool
         avg_dom_20d = float(recent_20d["DP_Dominance_Pct"].mean())
         dom_5d = float(df["Rolling_5D_Dominance"].iloc[-1])
         structural_cvd = float(df["Rolling_20D_Weighted_CVD"].iloc[-1])
+        structural_cvd_60d = float(df["Rolling_60D_Weighted_CVD"].iloc[-1])
+        cvd_60d = float(recent_60d["DP_Weighted_Net_CVD"].sum())
+        cvd_block_60d = (
+            float(recent_60d["DP_CVD_Block"].sum()) if "DP_CVD_Block" in recent_60d.columns else 0.0
+        )
+        price_change_60d = (
+            float((recent_60d["Price"].iloc[-1] / recent_60d["Price"].iloc[0] - 1) * 100)
+            if len(recent_60d) >= 2
+            else 0.0
+        )
+        recent_60d_count = len(recent_60d)
+        regime_persistence_60d = int((recent_60d["Swing_Regime"] == current_regime).sum())
         dp_total_vol = int(df["DP_Total_Vol_Raw"].iloc[-1])
         last_date = str(df["Date"].iloc[-1].date())
         noise_floor = (
@@ -935,6 +1009,14 @@ def compute_flow_summary(ticker: str, min_dom: float = 15.0, force_min_dom: bool
             "dp_dominance_5d_pct": round(dom_5d, 1),
             "dynamic_noise_floor_usd": round(noise_floor, 0),
             "dp_total_vol": dp_total_vol,
+            "cvd_combined_60d": round(cvd_60d, 0),
+            "cvd_block_60d": round(cvd_block_60d, 0),
+            "structural_cvd_60d": round(structural_cvd_60d, 0),
+            "price_change_60d_pct": round(price_change_60d, 2),
+            "regime_persistence_60d": regime_persistence_60d,
+            "regime_persistence_60d_pct": round(regime_persistence_60d / recent_60d_count * 100, 1)
+            if recent_60d_count > 0
+            else 0.0,
         }
     except Exception as exc:
         return {"ticker": ticker, "min_dom": min_dom, "error": str(exc)}
@@ -1028,7 +1110,7 @@ def analyze_quantamental_flow(
     # lower bound >= that day's ADV-based noise floor. Pure Pandas .where() — zero Python loops
     # over rows, O(n) vectorized per tier column.
     #
-    # Example: on a day NVDA's floor = $450k, only t500k_2m, t2m_5m, t5m_plus contribute.
+    # Example: on a day NVDA's floor = $450k, only t500k_2m, t2m_5m, t5m_10m, t10m_25m, t25m_plus contribute.
     #          on a day small-cap floor = $30k, all six tiers contribute.
     df["DP_CVD_Intraday"] = 0.0
     for lo, _hi, name in TIER_BOUNDARIES:
@@ -1062,6 +1144,9 @@ def analyze_quantamental_flow(
     df["Rolling_5D_Weighted_CVD"] = df["DP_Weighted_Net_CVD"].rolling(window=5, min_periods=1).sum()
     df["Rolling_20D_Weighted_CVD"] = (
         df["DP_Weighted_Net_CVD"].rolling(window=20, min_periods=5).sum()
+    )
+    df["Rolling_60D_Weighted_CVD"] = (
+        df["DP_Weighted_Net_CVD"].rolling(window=60, min_periods=10).sum()
     )
 
     df["Rolling_5D_Total_Vol_Raw"] = df["DP_Total_Vol_Raw"].rolling(window=5, min_periods=1).sum()
@@ -1143,6 +1228,8 @@ def analyze_quantamental_flow(
     avg_dom_20d = recent_20d["DP_Dominance_Pct"].mean()
     current_dom_5d = df["Rolling_5D_Dominance"].iloc[-1]
     structural_cvd_20d = df["Rolling_20D_Weighted_CVD"].iloc[-1]
+    structural_cvd_60d = df["Rolling_60D_Weighted_CVD"].iloc[-1]
+    regime_persistence_60d = int((df.tail(60)["Swing_Regime"] == current_regime).sum())
     tactical_cvd_5d = df["Rolling_5D_Weighted_CVD"].iloc[-1]
 
     # Dynamic thresholds — show actual values in effect for this ticker
@@ -1189,6 +1276,12 @@ def analyze_quantamental_flow(
         f"🔹 Block flow (20D):      BUY={block_buy_20d:,.0f} sh  SELL={block_sell_20d:,.0f} sh  NET={block_net_20d:+,.0f} sh  [{block_bias_label}]"
     )
     print(f"🔹 Structural CVD (20D):  {structural_cvd_20d:+,.0f}  (rolling 20D bias)")
+    print(
+        f"🔹 Structural CVD (60D):  {structural_cvd_60d:+,.0f}  (rolling 60D institutional cycle)"
+    )
+    print(
+        f"🔹 Regime persistence:    {regime_persistence_60d}/{min(60, len(df))} sessions in {current_regime} (60D window)"
+    )
     print(f"🔹 Passive vol (20D):     {passive_vol_20d:,.0f}  (stealth midpoint absorption)")
     print(
         f"🔹 Whale trades (20D):    {whale_trades_20d:,.0f} total ≥$5M"

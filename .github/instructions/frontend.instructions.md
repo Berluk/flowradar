@@ -1,5 +1,5 @@
 ---
-description: "Use when writing or modifying Vue 3 components, TypeScript stores, composables, i18n files, or router configuration. Covers Pinia patterns, SSE integration, Tailwind conventions, TypeScript strict rules, and auth layer phase 2 changes."
+description: "Use when writing or modifying Vue 3 components, TypeScript stores, composables, i18n files, or router configuration. Rules are grouped by domain: (1) TypeScript & Vue quality, (2) Pinia state management, (3) SSE integration, (4) i18n, (5) auth layer. Most critical: no `any`, no hardcoded strings, all SSE errors must be handled."
 applyTo: "frontend/**"
 ---
 
@@ -16,7 +16,7 @@ applyTo: "frontend/**"
 > - `views/LoginView.vue` + `views/RegisterView.vue`
 > - `router/index.ts` — auth guards on all existing routes
 > - All stores will need `Authorization: Bearer <token>` header on API calls
-> - `useSSE.ts` — SSE auth strategy TBD (cookie or URL token — see Phase 2 open question)
+> - `useSSE.ts` — SSE auth strategy: pass the JWT token as a URL query parameter (`?token=<jwt>`) until Phase 2 cookie-based auth is implemented
 >
 > Full FE change list: [`docs/migration/django-migration-plan.md`](../../docs/migration/django-migration-plan.md) → "Frontend Changes Required"
 > FE reference doc (patterns, auth guide): `docs/migration/vue-fe-reference.md` _(TODO — write in Phase 2)_
@@ -138,6 +138,9 @@ es.addEventListener("error", (e) => {
   hasError.value = true;
   es.close();
 });
+// Always handle the SSE 'error' event: set an error state, close the EventSource,
+// and surface a user-visible message. Do not leave EventSource open after an error.
+// Retry logic is not automatic — the user must re-trigger the action.
 ```
 
 **Upload pattern (fetch + SSE response reading):**

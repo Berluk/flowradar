@@ -12,14 +12,20 @@ applyTo: "**/*.py"
 > The backend is being migrated from **FastAPI → Django 5 + DRF**.
 > Full plan: [`docs/migration/django-migration-plan.md`](../../docs/migration/django-migration-plan.md)
 >
-> | Rule                                     | Detail                                                        |
-> | ---------------------------------------- | ------------------------------------------------------------- |
-> | ❌ No new features in `backend/`         | FastAPI layer is frozen — bug fixes only                      |
-> | ❌ No new SQLAlchemy models              | `backend/models/` is frozen                                   |
-> | ❌ No new tables via `init_db()`         | SQLite schema is frozen                                       |
-> | ✅ New endpoints → `apps/<app>/views.py` | Django apps only                                              |
-> | ✅ New models → `apps/<app>/models.py`   | Django ORM + `manage.py makemigrations`                       |
-> | ✅ Core algorithms — change freely       | `whale_pool_feed.py`, Polars, lake ops are framework-agnostic |
+> **Frozen (FastAPI layer — `backend/` directory only):**
+>
+> - ❌ No new features in `backend/` — bug fixes only
+> - ❌ No new SQLAlchemy models — `backend/models/` is frozen
+> - ❌ No new tables via `init_db()` — SQLite schema is frozen
+>
+> **Active (Django layer — all new code goes here):**
+>
+> - ✅ New endpoints → `apps/<app>/views.py`
+> - ✅ New models → `apps/<app>/models.py` + `manage.py makemigrations`
+>
+> **Framework-agnostic (never frozen — always editable):**
+>
+> - ✅ `whale_pool_feed.py`, Polars lake ops, `services/` — modify as needed for correctness or performance; preserve existing column contracts and lake schema
 
 ---
 
@@ -134,12 +140,12 @@ df = df.with_columns(pl.col("x").fill_null(0)) # fill
 
 ### Trade Flag Handling
 
-| Flag | Meaning              | Rule                                            |
-| ---- | -------------------- | ----------------------------------------------- |
-| `.C` | Cancel               | **Exclude** from all calculations               |
-| `.Z` | Out of Sequence      | **Exclude** from VWAP and CVD                   |
-| `.T` | Form T (after-hours) | Exclude from intraday CVD; keep for block CVD   |
-| `.X` | Cross                | Context-dependent — document explicitly in code |
+| Flag | Meaning              | Rule                                                                                                                                       |
+| ---- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.C` | Cancel               | **Exclude** from all calculations                                                                                                          |
+| `.Z` | Out of Sequence      | **Exclude** from VWAP and CVD                                                                                                              |
+| `.T` | Form T (after-hours) | Exclude from intraday CVD; keep for block CVD                                                                                              |
+| `.X` | Cross                | Include in block CVD if price-vs-VWAP direction is deterministic; exclude otherwise. Always add an inline comment explaining the decision. |
 
 **Always filter `.C` first**, before any aggregation:
 

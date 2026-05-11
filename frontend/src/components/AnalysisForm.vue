@@ -77,7 +77,6 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const isMain = computed(() => props.mode === 'main')
-const isBeta = computed(() => props.mode === 'beta')
 const accentClass = computed(() => isMain.value ? 'text-accent-cyan' : 'text-orange-400')
 const btnClass = computed(() => isMain.value
   ? 'btn-primary'

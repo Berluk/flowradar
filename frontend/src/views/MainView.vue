@@ -95,7 +95,7 @@ function runAnalysis(ticker: string, minDom: number, forceMinDom: boolean) {
 /**
  * Fetches the Dark Pool Volume Profile for the given ticker (last 30 days, $1 buckets).
  * Result is stored in currentVolumeProfile and passed to AiPanel as a prop so it can
- * be injected into the Gemini prompt at analysis time.
+ * be injected into the Claude prompt at analysis time.
  * Failures are silent — AI analysis still works without VP data.
  */
 async function fetchVolumeProfile(ticker: string): Promise<void> {
@@ -231,7 +231,7 @@ onMounted(handleRefresh)
     />
 
     <!-- Watchlist -->
-    <WatchlistPanel @run="(sym) => runAnalysis(sym, 15)" />
+    <WatchlistPanel @run="(sym) => runAnalysis(sym, 15, false)" />
 
     <!-- Form + Upload — glassmorphism -->
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">

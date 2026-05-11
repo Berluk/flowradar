@@ -1,17 +1,17 @@
 """
-gemini_service.py — Async streaming client for Gemini 3.1 Pro (AI interpretation).
+gemini_service.py — Async streaming client for Claude Opus 4.6 (AI interpretation).
 
 Filters raw terminal logs to extract only signal-rich lines (block trades,
 anomalies, regime changes) before sending to the model, minimising token cost.
 
 Environment variables required:
-    GEMINI_API_KEY — Google AI Studio API key
-    GEMINI_MODEL   — Optional override, defaults to gemini-2.5-pro
+    ANTHROPIC_API_KEY — Anthropic API key (sk-ant-...)
+    CLAUDE_MODEL      — Optional model override, defaults to claude-opus-4-6
 """
 
 from __future__ import annotations
 
-import asyncio
+import base64
 import glob
 import os
 import re
@@ -19,8 +19,7 @@ from collections.abc import AsyncGenerator
 from datetime import date
 from pathlib import Path
 
-from google import genai
-from google.genai import types as genai_types
+import anthropic
 
 from opex_calendar import get_opex_context
 
@@ -28,7 +27,7 @@ from opex_calendar import get_opex_context
 # Constants
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
+_DEFAULT_MODEL = "claude-opus-4-6"
 
 _CHARTS_DIR = Path(__file__).resolve().parent.parent / "charts_whale"
 
@@ -53,7 +52,7 @@ def _find_latest_chart(ticker: str) -> Path | None:
 
 # Hard timeout for the Gemini streaming call (seconds).
 # Prevents indefinite hangs when a preview model stops responding.
-_STREAM_TIMEOUT_SECONDS = 180
+_STREAM_TIMEOUT_SECONDS = 300
 
 _SYSTEM_PROMPT = (
     "You are a senior institutional equity analyst specialising in US dark pool flow "
@@ -99,8 +98,24 @@ _SYSTEM_PROMPT = (
     "to the last 5 sessions compared to sessions 6-10. When `cvd_ema_10d` diverges from "
     "`cvd_combined_20d`, institutions may be changing direction — the EMA catches the shift "
     "earlier than the 20D SMA. Supplements (does NOT replace) Rolling 5D/20D.\n"
-    "- `history_snapshot` — raw per-session table: date, dp_vol_raw, cvd_block, "
-    "net_cvd, whale count, block count, block bias %. Use this to assess trend evolution over time.\n\n"
+    "- `cvd_combined_60d` — 60-session net weighted CVD. This is the **institutional cycle signal**: "
+    "institutions building a position over 6–12 weeks will show here but NOT in the 20D window. "
+    "Compare direction and magnitude with `cvd_combined_20d` — divergence between the two windows "
+    "signals a mid-cycle regime shift (e.g. recent distribution into an older accumulation campaign).\n"
+    "- `cvd_block_60d` — 60-session net block CVD (block-only component over the same window).\n"
+    "- `structural_cvd_60d` — rolling 60-session CVD at the current moment. "
+    "If `structural_cvd_60d` and `structural_cvd_20d` have opposite signs, institutions recently "
+    "reversed direction — the 20D signal is fighting the longer-term 60D bias.\n"
+    "- `price_change_60d_pct` — price change over the same 60-session window. "
+    "Use alongside `cvd_combined_60d` to identify long-duration smart money vs price divergences.\n"
+    "- `regime_persistence_60d` — number of sessions (out of last 60) where the current regime "
+    "was active. E.g. ACCUMULATION in 52/60 = persistent, confirmed institutional buying over 3 months. "
+    "ACCUMULATION in 12/60 = recent regime shift, not yet a confirmed cycle. "
+    "Always read this alongside `regime_streak_sessions`.\n"
+    "- `regime_persistence_60d_pct` — same as above expressed as percentage.\n"
+    "- `history_snapshot` — raw per-session table covering the last 60 trading sessions: date, dp_vol_raw, cvd_block, "
+    "net_cvd, whale count, block count, block bias %. Use this to assess trend evolution — "
+    "60 sessions captures roughly one full institutional accumulation/distribution cycle (~3 months).\n\n"
     "## Dark Pool Volume Profile (VAP) — how to read it\n"
     "When a `volume_profile` section is present, it shows WHERE (at which price levels) "
     "institutions have been executing dark pool prints over the last 30 trading days. "
@@ -180,7 +195,10 @@ _SYSTEM_PROMPT = (
     "- **NEUTRAL / NOISE**: 5D and 20D CVD conflict, OR dominance too low to meet the gate.\n"
     "Implication: a ticker can show large `dp_vol_raw` and still be NEUTRAL if short-term and "
     "structural CVD disagree. A SWING ACCUMULATION streak of 15+ sessions is high conviction precisely "
-    "because both timeframes have been aligned for an extended period.\n\n"
+    "because both timeframes have been aligned for an extended period. "
+    "Cross-reference with `regime_persistence_60d`: high streak + low persistence (e.g. streak=15, "
+    "persistence=15/60) means the current episode just started; "
+    "high persistence (e.g. 50/60) signals a confirmed multi-month institutional campaign.\n\n"
     "## Hard rules\n"
     "- No generic risk disclaimers.\n"
     "- Ground every claim in the actual numbers provided.\n"
@@ -398,11 +416,11 @@ async def stream_ai_interpretation(
     Raises:
         RuntimeError: On missing API key, model errors, or network failures.
     """
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable AI analysis.")
+        raise RuntimeError("ANTHROPIC_API_KEY not set. Add it to .env to enable AI analysis.")
 
-    model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
+    model_name = os.getenv("CLAUDE_MODEL", _DEFAULT_MODEL)
 
     # Determine OpEx week status from today's date — no frontend involvement needed.
     today_iso = date.today().isoformat()
@@ -410,7 +428,7 @@ async def stream_ai_interpretation(
     is_opex_week: bool = opex_ctx["is_current_week_opex"]
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = anthropic.AsyncAnthropic(api_key=api_key, timeout=_STREAM_TIMEOUT_SECONDS)
 
         signal_lines = _filter_signal_lines(raw_logs)
         prompt = _build_prompt(
@@ -423,46 +441,48 @@ async def stream_ai_interpretation(
             volume_profile_summary=volume_profile_summary,
         )
 
-        config = genai_types.GenerateContentConfig(
-            system_instruction=_SYSTEM_PROMPT,
-            temperature=0.4,
-            max_output_tokens=8192,
-        )
-
         # Attach the most recent whale-pool chart for this ticker when available.
-        # Gemini can cross-reference the visual CVD/price chart with the numeric
+        # Claude can cross-reference the visual CVD/price chart with the numeric
         # summary, improving trend detection and divergence calls.
         chart_path = _find_latest_chart(ticker)
         if chart_path is not None:
             try:
-                image_part = genai_types.Part.from_bytes(
-                    data=chart_path.read_bytes(),
-                    mime_type="image/png",
-                )
-                text_part = genai_types.Part.from_text(text=prompt)
-                contents: list | str = [image_part, text_part]
+                image_data = base64.standard_b64encode(chart_path.read_bytes()).decode("ascii")
+                content: list | str = [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": "image/png",
+                            "data": image_data,
+                        },
+                    },
+                    {"type": "text", "text": prompt},
+                ]
             except OSError:
                 # Chart exists on disk but cannot be read — fall back to text-only
-                contents = prompt
+                content = prompt
         else:
-            contents = prompt
+            content = prompt
 
-        async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
-            async for chunk in await client.aio.models.generate_content_stream(
-                model=model_name,
-                contents=contents,
-                config=config,
-            ):
-                text = chunk.text
-                if text:
-                    yield text
+        messages = [{"role": "user", "content": content}]
+
+        async with client.messages.stream(
+            model=model_name,
+            max_tokens=8192,
+            temperature=0.4,
+            system=_SYSTEM_PROMPT,
+            messages=messages,
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
 
     except RuntimeError:
         raise
-    except TimeoutError:
+    except anthropic.APITimeoutError:
         raise RuntimeError(
-            f"Gemini model '{model_name}' timed out after {_STREAM_TIMEOUT_SECONDS}s "
-            "without responding. Try a different model or retry later."
+            "AI model did not respond within 5 minutes. "
+            "This is likely a temporary overload — please try again in a few moments."
         ) from None
     except Exception as exc:
-        raise RuntimeError(f"Gemini API call failed: {exc}") from exc
+        raise RuntimeError(f"Claude API call failed: {exc}") from exc

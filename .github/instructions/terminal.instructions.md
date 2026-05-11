@@ -1,5 +1,5 @@
 ---
-description: "Use when running terminal commands, writing shell scripts, or executing anything in the VS Code terminal. Covers heredoc restrictions, frozen terminal recovery, output trimming rules, background process handling, and project command cheatsheet."
+description: "Use when running terminal commands, writing shell scripts, or executing anything in the VS Code terminal. Rules are grouped by priority: (1) never heredoc, (2) files via IDE tools only, (3) single-line commands with output trimming, (4) background flag for servers. Most critical: heredoc and multi-line python -c freeze the terminal silently."
 ---
 
 # FlowRadar — Terminal & Environment Rules
@@ -96,7 +96,7 @@ kill_terminal
 
 Then open a fresh terminal in VS Code.
 
-**Verify terminal is alive before complex operations:**
+**Verify terminal is alive before multi-step commands or scripts involving file edits, lake writes, or test runs:**
 
 ```bash
 echo "ping_$(date +%s)"

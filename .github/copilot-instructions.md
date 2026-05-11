@@ -50,7 +50,9 @@ Detects when large institutions start building or exiting positions over days/we
 | `whale_pool_feed_beta.py`   | `whale_pool_lake_beta.parquet`   | Experimental        |
 
 **Upload invariant:** Any CSV upload (from any FE tab) always ingests into **all three lakes**
-via `services/lake_ingestion.py → stream_all_lakes()`. Never bypass this.
+via `services/lake_ingestion.py → stream_all_lakes()`. Never bypass the upload invariant described above.
+
+**Upload failure handling:** If a CSV upload fails (invalid format, missing columns, parsing error), log the exception with the filename and raise a descriptive error back to the caller — never silently swallow it. The lake must remain in a consistent state: do not partially write to one lake while skipping another. Roll back or skip all three lakes atomically.
 
 ---
 
@@ -138,16 +140,17 @@ flowradar/
 
 ## Non-Negotiable Rules (Summary)
 
+**Data integrity:**
+
 1. **Polars only** for lake ops — never Pandas for DataFrame work
-2. **Type hints + Google docstrings** on every function
-3. **No `for` loops over DataFrames** — vectorized Polars expressions only
-4. **Dry-run before destructive ops** (lake writes, file deletes)
-5. **No heredoc in terminal** — write files via IDE tools only
-6. **Every upload → all 3 lakes** — never ingest to a single lake in isolation
-7. **File lifecycle — always clean up after yourself:**
-   - New file fully replaces old one (content migrated, no unique logic) → **delete** the old file
-   - Old file had unique business logic / algorithm / history worth keeping → **move to `.github/archive/`** and add a row to `.github/archive/README.md`
-   - Never leave superseded files in their original location without one of the above actions
+2. **No `for` loops over DataFrames** — vectorized Polars expressions only
+3. **Every upload → all 3 lakes** — never ingest to a single lake in isolation
+
+**Code quality:** 4. **Type hints + Google docstrings** on every function
+
+**Safety:** 5. **Dry-run before destructive ops** (lake writes, file deletes) 6. **No heredoc in terminal** — write files via IDE tools only
+
+**File lifecycle:** 7. New file fully replaces old one (content migrated, no unique logic) → **delete** the old file 8. Old file had unique business logic / algorithm / history worth keeping → **move to `.github/archive/`** and add a row to `.github/archive/README.md` 9. Never leave superseded files in their original location without one of the above actions
 
 ---
 

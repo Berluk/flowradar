@@ -60,6 +60,8 @@ LOCAL_APPS = [
     "apps.ai",
     "apps.oi_swing",
     "apps.assistant",
+    "apps.watchlist",
+    "apps.margin",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

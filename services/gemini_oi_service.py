@@ -1,47 +1,45 @@
 """
-gemini_oi_service.py — Streaming Gemini Analyst for OI + Dark Pool Confluence
+gemini_oi_service.py — Streaming Claude Analyst for OI + Dark Pool Confluence
 
 Provides SSE-compatible async streaming interpretation of OI anomaly setups
 enriched with Dark Pool context (output of oi_confluence_service.py).
 
 FULL ISOLATION from gemini_service.py:
     Separate analyst persona, separate system prompt, separate prompt builder.
-    Zero cross-imports between the two Gemini services — each owns its own
+    Zero cross-imports between the two AI services — each owns its own
     API client, constants, and prompt engineering.
 
 Environment variables (shared env, separate usage):
-    GEMINI_API_KEY — Google AI Studio API key
-    GEMINI_MODEL   — Optional model override, defaults to gemini-2.5-pro
+    ANTHROPIC_API_KEY — Anthropic API key (sk-ant-...)
+    CLAUDE_MODEL      — Optional model override, defaults to claude-opus-4-6
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from google import genai
-from google.genai import types as genai_types
+import anthropic
 
 # ---------------------------------------------------------------------------
 # Model config
 # ---------------------------------------------------------------------------
 
-_DEFAULT_MODEL = "models/gemini-3.1-pro-preview"
+_DEFAULT_MODEL = "claude-opus-4-6"
 
 # Hard timeout for the Gemini streaming call (seconds).
 # Prevents indefinite hangs when a preview model stops responding.
-_STREAM_TIMEOUT_SECONDS = 180
+_STREAM_TIMEOUT_SECONDS = 300
 
 # Lower temperature than the DP service (0.4) — options execution advice
 # requires precise, deterministic output (specific strikes, price levels, R/R).
 _TEMPERATURE = 0.3
 
-# Single-setup deep-dive: 6 structured sections for one ticker — 6 144 tokens
-# is generous but safe for the most verbose analysis.
-_MAX_OUTPUT_TOKENS = 6144
+# Single-setup deep-dive: 6 structured sections for one ticker — 16 384 tokens
+# matches the batch limit to prevent mid-sentence truncation on verbose analyses.
+_MAX_OUTPUT_TOKENS = 16384
 
 # Batch scan overview: 3–5 full setups + macro read + red flags.
 # Each setup generates ~900–1 200 output tokens; 5 setups = ~6 000 tokens,
@@ -469,41 +467,37 @@ async def stream_swing_interpretation(
         async for chunk in stream_swing_interpretation(setup):
             print(chunk, end="", flush=True)
     """
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable OI swing AI analysis.")
-
-    model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
-
-    try:
-        client = genai.Client(api_key=api_key)
-        prompt = _build_swing_prompt(payload, locale=locale)
-
-        config = genai_types.GenerateContentConfig(
-            system_instruction=_SYSTEM_PROMPT,
-            temperature=_TEMPERATURE,
-            max_output_tokens=_MAX_OUTPUT_TOKENS,
+        raise RuntimeError(
+            "ANTHROPIC_API_KEY not set. Add it to .env to enable OI swing AI analysis."
         )
 
-        async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
-            async for chunk in await client.aio.models.generate_content_stream(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            ):
-                text = chunk.text
-                if text:
-                    yield text
+    model_name = os.getenv("CLAUDE_MODEL", _DEFAULT_MODEL)
+
+    try:
+        client = anthropic.AsyncAnthropic(api_key=api_key, timeout=_STREAM_TIMEOUT_SECONDS)
+        prompt = _build_swing_prompt(payload, locale=locale)
+
+        async with client.messages.stream(
+            model=model_name,
+            max_tokens=_MAX_OUTPUT_TOKENS,
+            temperature=_TEMPERATURE,
+            system=_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
 
     except RuntimeError:
         raise
-    except TimeoutError:
+    except anthropic.APITimeoutError:
         raise RuntimeError(
-            f"Gemini model '{model_name}' timed out after {_STREAM_TIMEOUT_SECONDS}s "
-            "without responding. Try a different model or retry later."
+            "AI model did not respond within 5 minutes. "
+            "This is likely a temporary overload — please try again in a few moments."
         ) from None
     except Exception as exc:
-        raise RuntimeError(f"Gemini OI swing API call failed: {exc}") from exc
+        raise RuntimeError(f"Claude OI swing API call failed: {exc}") from exc
 
 
 async def stream_batch_summary(
@@ -538,41 +532,37 @@ async def stream_batch_summary(
     if not enriched_setups:
         return
 
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY not set. Add it to .env to enable OI swing AI analysis.")
+        raise RuntimeError(
+            "ANTHROPIC_API_KEY not set. Add it to .env to enable OI swing AI analysis."
+        )
 
-    model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
+    model_name = os.getenv("CLAUDE_MODEL", _DEFAULT_MODEL)
     prompt = _build_batch_prompt(enriched_setups, locale=locale)
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = anthropic.AsyncAnthropic(api_key=api_key, timeout=_STREAM_TIMEOUT_SECONDS)
 
-        config = genai_types.GenerateContentConfig(
-            system_instruction=_SYSTEM_PROMPT,
+        async with client.messages.stream(
+            model=model_name,
+            max_tokens=_MAX_OUTPUT_TOKENS_BATCH,
             temperature=_TEMPERATURE,
-            max_output_tokens=_MAX_OUTPUT_TOKENS_BATCH,
-        )
-
-        async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
-            async for chunk in await client.aio.models.generate_content_stream(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            ):
-                text = chunk.text
-                if text:
-                    yield text
+            system=_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
 
     except RuntimeError:
         raise
-    except TimeoutError:
+    except anthropic.APITimeoutError:
         raise RuntimeError(
-            f"Gemini model '{model_name}' timed out after {_STREAM_TIMEOUT_SECONDS}s "
-            "without responding. Try a different model or retry later."
+            "AI model did not respond within 5 minutes. "
+            "This is likely a temporary overload — please try again in a few moments."
         ) from None
     except Exception as exc:
-        raise RuntimeError(f"Gemini OI batch API call failed: {exc}") from exc
+        raise RuntimeError(f"Claude OI batch API call failed: {exc}") from exc
 
 
 def _compress_setup(setup: dict[str, Any]) -> dict[str, Any]:
@@ -812,16 +802,16 @@ async def stream_ticker_search_analysis(
     Raises:
         RuntimeError: On missing API key or model/network errors.
     """
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY not set. Add it to .env to enable ticker search AI analysis."
+            "ANTHROPIC_API_KEY not set. Add it to .env to enable ticker search AI analysis."
         )
 
-    model_name = os.getenv("GEMINI_MODEL", _DEFAULT_MODEL)
+    model_name = os.getenv("CLAUDE_MODEL", _DEFAULT_MODEL)
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = anthropic.AsyncAnthropic(api_key=api_key, timeout=_STREAM_TIMEOUT_SECONDS)
         prompt = _build_ticker_search_prompt(
             ticker=ticker,
             setups=setups,
@@ -832,28 +822,22 @@ async def stream_ticker_search_analysis(
             locale=locale,
         )
 
-        config = genai_types.GenerateContentConfig(
-            system_instruction=_SYSTEM_PROMPT,
+        async with client.messages.stream(
+            model=model_name,
+            max_tokens=_MAX_OUTPUT_TOKENS,
             temperature=_TEMPERATURE,
-            max_output_tokens=_MAX_OUTPUT_TOKENS,
-        )
-
-        async with asyncio.timeout(_STREAM_TIMEOUT_SECONDS):
-            async for chunk in await client.aio.models.generate_content_stream(
-                model=model_name,
-                contents=prompt,
-                config=config,
-            ):
-                text = chunk.text
-                if text:
-                    yield text
+            system=_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
 
     except RuntimeError:
         raise
-    except TimeoutError:
+    except anthropic.APITimeoutError:
         raise RuntimeError(
-            f"Gemini model '{model_name}' timed out after {_STREAM_TIMEOUT_SECONDS}s "
-            "without responding. Try a different model or retry later."
+            "AI model did not respond within 5 minutes. "
+            "This is likely a temporary overload — please try again in a few moments."
         ) from None
     except Exception as exc:
-        raise RuntimeError(f"Gemini ticker search API call failed: {exc}") from exc
+        raise RuntimeError(f"Claude ticker search API call failed: {exc}") from exc

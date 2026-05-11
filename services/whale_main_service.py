@@ -240,7 +240,7 @@ def build_summary_json(ticker: str, min_dom: float, force_min_dom: bool = False)
         return "{}"
 
 
-def build_history_snapshot(ticker: str, n: int = 20) -> str:
+def build_history_snapshot(ticker: str, n: int = 60) -> str:
     """
     Builds a plain-text statistical table of the last N lake sessions for a ticker.
 
@@ -253,7 +253,8 @@ def build_history_snapshot(ticker: str, n: int = 20) -> str:
 
     Args:
         ticker (str): Stock ticker symbol.
-        n (int): Number of most-recent sessions to include. Defaults to 20.
+        n (int): Number of most-recent sessions to include. Defaults to 60 to
+            capture a full institutional accumulation/distribution cycle (~3 months).
 
     Returns:
         str: Fixed-width plain-text table, or '' if the lake is missing/empty

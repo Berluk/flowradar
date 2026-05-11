@@ -143,7 +143,7 @@ logs-frontend:
 
 backend:
 	DJANGO_SETTINGS_MODULE=flowradar.settings.development \
-	uv run python -m uvicorn flowradar.asgi:application --reload --port 8000
+	uv run python -m uvicorn flowradar.asgi:application --reload --port 8000 --timeout-keep-alive 600
 
 logs-django:
 	tail -f /tmp/whalepool_backend.log

@@ -45,7 +45,7 @@ Raw CSV files are compressed into a lightweight Parquet database — millions of
 
 ### Tiered CVD Storage (lake architecture)
 
-CVD Intraday is stored in **6 separate value buckets** instead of a single sum:
+CVD Intraday is stored in **8 separate value buckets** instead of a single sum:
 
 | Lake column | Range | Meaning |
 |---|---|---|
@@ -54,7 +54,9 @@ CVD Intraday is stored in **6 separate value buckets** instead of a single sum:
 | `DP_CVD_Intraday_t150k_500k` | $150k–$500k | standard institutional |
 | `DP_CVD_Intraday_t500k_2m` | $500k–$2M | block trade |
 | `DP_CVD_Intraday_t2m_5m` | $2M–$5M | large block |
-| `DP_CVD_Intraday_t5m_plus` | $5M+ | whale |
+| `DP_CVD_Intraday_t5m_10m` | $5M–$10M | large whale |
+| `DP_CVD_Intraday_t10m_25m` | $10M–$25M | mega whale |
+| `DP_CVD_Intraday_t25m_plus` | $25M+ | ultra whale |
 
 **Why tiers instead of a single sum?** A fixed $150k threshold is too high for small-caps and too low for NVDA. Tiers allow the analysis to dynamically select the appropriate noise level per ticker per day — without rebuilding the lake when the threshold changes.
 

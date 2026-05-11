@@ -3,7 +3,7 @@ portfolio_assistant_service.py — AI portfolio assistant backed by Anthropic Cl
 
 Builds a rich context block from:
   1. User's PortfolioPosition records (PostgreSQL)
-  2. Dark pool lake data for those tickers — last 20 sessions (Polars query)
+  2. Dark pool lake data for those tickers — last 60 sessions (Polars query)
   3. Dark Pool Volume Profile (VAP/POC) — computed from raw EOD CSVs
   4. Recent AnalysisRun records for those tickers (PostgreSQL)
   5. Conversation history for the current session (in-memory, sourced from DB)
@@ -122,6 +122,21 @@ tables when both are available.
   last 5 sessions compared to sessions 6-10. When `cvd_ema_10d` diverges from `cvd_combined_20d`,
   institutions may be changing direction — the EMA catches the shift earlier than the 20D SMA.
   Supplements (does NOT replace) Rolling 5D/20D.
+- `cvd_combined_60d` — 60-session net weighted CVD. This is the **institutional cycle signal**:
+  institutions building a position over 6–12 weeks will show here but NOT in the 20D window.
+  Compare direction and magnitude with `cvd_combined_20d` — divergence between the two windows
+  signals a mid-cycle regime shift (e.g. recent distribution into an older accumulation campaign).
+- `cvd_block_60d` — 60-session net block CVD (block-only component over the same window).
+- `structural_cvd_60d` — rolling 60-session CVD at the current moment. If `structural_cvd_60d`
+  and `structural_cvd_20d` have opposite signs, institutions recently reversed direction —
+  the 20D signal is fighting the longer-term 60D bias.
+- `price_change_60d_pct` — price change over the same 60-session window. Use alongside
+  `cvd_combined_60d` to identify long-duration smart money vs price divergences.
+- `regime_persistence_60d` — number of sessions (out of last 60) where the current regime
+  was active. E.g. ACCUMULATION in 52/60 = persistent institutional buying over 3 months;
+  ACCUMULATION in 12/60 = recent regime shift, not yet a confirmed cycle.
+  Always read alongside `regime_streak_sessions`.
+- `regime_persistence_60d_pct` — same as above expressed as percentage.
 
 ## Dark Pool Volume Profile (VAP) — how to read it
 When a `Volume Profile` section is present for a ticker, it shows WHERE (at which
@@ -199,7 +214,7 @@ Implication: a ticker can show large `dp_vol_raw` and still be NEUTRAL if short-
 ## Computed flow summaries (authoritative regime + CVD metrics per ticker):
 {computed_summaries_context}
 
-## Dark pool lake context (last 20 sessions per position ticker):
+## Dark pool lake context (last 60 sessions per position ticker):
 {lake_context}
 
 ## Volume Profile (VAP/POC) for portfolio tickers:
@@ -361,7 +376,7 @@ def resolve_model(model_key: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def get_lake_context(tickers: list[str], sessions: int = 20) -> str:
+def get_lake_context(tickers: list[str], sessions: int = 60) -> str:
     """Queries the main whale pool lake and returns a formatted tabular summary.
 
     For each ticker in the list, fetches the last ``sessions`` trading sessions
@@ -371,7 +386,7 @@ def get_lake_context(tickers: list[str], sessions: int = 20) -> str:
     Args:
         tickers (list[str]): List of ticker symbols (case-insensitive).
         sessions (int): Number of most-recent sessions to include per ticker.
-            Defaults to 20 per plan specification.
+            Defaults to 60 to capture a full institutional accumulation/distribution cycle.
 
     Returns:
         str: Multi-ticker tabular summary, or a brief note if no data found.
@@ -938,7 +953,7 @@ async def stream_response(
 
         async with client.messages.stream(
             model=model_id,
-            max_tokens=4096,
+            max_tokens=8192,
             system=system_prompt,
             messages=messages_to_send,
         ) as stream:

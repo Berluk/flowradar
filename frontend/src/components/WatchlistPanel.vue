@@ -51,12 +51,12 @@ function closeExtra() {
 }
 
 // ── Add logic ─────────────────────────────────────────────
-function confirmAdd(sym?: string) {
+async function confirmAdd(sym?: string) {
   const raw = sym ?? addInput.value
   const target = sym ? sym.trim().toUpperCase() : resolveToTicker(raw)
   if (!target) return
 
-  const result = store.addTicker(target)
+  const result = await store.addTicker(target)
   if (result === 'ok') {
     addInput.value = ''
     addError.value = null

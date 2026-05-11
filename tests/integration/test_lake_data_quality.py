@@ -38,7 +38,9 @@ MAIN_REQUIRED_COLUMNS = [
     "DP_CVD_Intraday_t150k_500k",
     "DP_CVD_Intraday_t500k_2m",
     "DP_CVD_Intraday_t2m_5m",
-    "DP_CVD_Intraday_t5m_plus",
+    "DP_CVD_Intraday_t5m_10m",
+    "DP_CVD_Intraday_t10m_25m",
+    "DP_CVD_Intraday_t25m_plus",
 ]
 
 # Required columns for BETA lake (experimental tiered CVD schema — no DP_CVD_Intraday aggregate)

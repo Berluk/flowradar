@@ -9,7 +9,7 @@ Tests cover:
 from __future__ import annotations
 
 import os
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -23,27 +23,36 @@ from services.gemini_service import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def _make_mock_client(chunks):
-    """
-    Builds a mock google.genai Client whose aio.models.generate_content_stream
-    is an AsyncMock (awaitable) returning an async generator of chunks.
+class _MockAnthropicStream:
+    """Async context manager that mimics anthropic AsyncAnthropic().messages.stream()."""
 
-    The real SDK's generate_content_stream is a coroutine returning AsyncIterator,
-    so the mock must also be awaitable.
-    """
+    def __init__(self, chunks: list[str]):
+        self._chunks = chunks
 
-    async def _fake_generator():
-        for text in chunks:
-            chunk = MagicMock()
-            chunk.text = text
-            yield chunk
+    async def __aenter__(self):
+        return self
 
-    mock_aio_models = MagicMock()
-    mock_aio_models.generate_content_stream = AsyncMock(return_value=_fake_generator())
-    mock_aio = MagicMock()
-    mock_aio.models = mock_aio_models
+    async def __aexit__(self, *args):
+        pass
+
+    @property
+    def text_stream(self):
+        chunks = self._chunks
+
+        async def _gen():
+            for text in chunks:
+                yield text
+
+        return _gen()
+
+
+def _make_mock_client(chunks: list[str]) -> MagicMock:
+    """Builds an anthropic.AsyncAnthropic mock that streams *chunks* via text_stream."""
+    stream = _MockAnthropicStream(chunks)
+    mock_messages = MagicMock()
+    mock_messages.stream = MagicMock(return_value=stream)
     mock_client = MagicMock()
-    mock_client.aio = mock_aio
+    mock_client.messages = mock_messages
     return mock_client
 
 
@@ -153,21 +162,21 @@ class TestStreamAiInterpretation:
 
     @pytest.mark.asyncio
     async def test_raises_on_missing_api_key(self):
-        env_backup = os.environ.pop("GEMINI_API_KEY", None)
+        env_backup = os.environ.pop("ANTHROPIC_API_KEY", None)
         try:
-            with pytest.raises(RuntimeError, match="GEMINI_API_KEY not set"):
+            with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY not set"):
                 async for _ in stream_ai_interpretation("NVDA", "{}", []):
                     pass
         finally:
             if env_backup is not None:
-                os.environ["GEMINI_API_KEY"] = env_backup
+                os.environ["ANTHROPIC_API_KEY"] = env_backup
 
     @pytest.mark.asyncio
     async def test_streams_chunks_from_mock_model(self):
         mock_client = _make_mock_client(["Wynik: ", "ACCUMULATION ", "potwierdzona."])
         with (
-            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("services.gemini_service.genai.Client", return_value=mock_client),
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
+            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("NVDA", '{"regime":"ACCUMULATION"}', []):
@@ -178,8 +187,8 @@ class TestStreamAiInterpretation:
     async def test_empty_summary_json_does_not_raise(self):
         mock_client = _make_mock_client(["Brak danych."])
         with (
-            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("services.gemini_service.genai.Client", return_value=mock_client),
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
+            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
         ):
             result = []
             async for chunk in stream_ai_interpretation("AAPL", "", []):
@@ -188,26 +197,24 @@ class TestStreamAiInterpretation:
 
     @pytest.mark.asyncio
     async def test_api_exception_wrapped_in_runtime_error(self):
-        mock_aio_models = MagicMock()
-        mock_aio_models.generate_content_stream = AsyncMock(side_effect=Exception("quota exceeded"))
-        mock_aio = MagicMock()
-        mock_aio.models = mock_aio_models
+        mock_messages = MagicMock()
+        mock_messages.stream = MagicMock(side_effect=Exception("quota exceeded"))
         mock_client = MagicMock()
-        mock_client.aio = mock_aio
+        mock_client.messages = mock_messages
         with (
-            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("services.gemini_service.genai.Client", return_value=mock_client),
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
+            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
         ):
-            with pytest.raises(RuntimeError, match="Gemini API call failed"):
+            with pytest.raises(RuntimeError, match="Claude API call failed"):
                 async for _ in stream_ai_interpretation("TSLA", "{}", []):
                     pass
 
     @pytest.mark.asyncio
-    async def test_chunks_with_empty_text_are_skipped(self):
-        mock_client = _make_mock_client(["", "Valid chunk", "", "Another valid"])
+    async def test_all_chunks_yielded(self):
+        mock_client = _make_mock_client(["Valid chunk", "Another valid"])
         with (
-            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            patch("services.gemini_service.genai.Client", return_value=mock_client),
+            patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
+            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("MSFT", "{}", []):

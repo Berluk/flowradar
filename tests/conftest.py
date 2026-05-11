@@ -48,7 +48,7 @@ def _base_row(**kwargs) -> dict:
     defaults = {
         "ticker": "TEST",
         "date": "2026-03-10",
-        "time": "10:00:00",
+        "time": "15:35:00",  # within the 30-min close window → stays INTRADAY after LATE_ASYNC guard
         "price": "100.00",
         "size": "1000",
         "premium": "100000.00",  # price * size = $100k
@@ -299,6 +299,78 @@ def csv_multi_day(tmp_csv_path):
 
 
 @pytest.fixture()
+def csv_intraday_t10m_25m_buy(tmp_csv_path):
+    """Aggressive BUY with $15M premium — lands in t10m_25m tier, INTRADAY stream (15:35:00)."""
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="NVDA",
+                time="15:35:00",
+                price="150.15",  # above ask=150.10 → dir_intraday=+1
+                size="100000",
+                premium="15000000.00",
+                nbbo_bid="149.90",
+                nbbo_ask="150.10",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
+def csv_intraday_t25m_plus_buy(tmp_csv_path):
+    """Aggressive BUY with $30M premium — lands in t25m_plus tier, INTRADAY stream (15:35:00)."""
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="SPY",
+                time="15:35:00",
+                price="300.15",  # above ask=300.10 → dir_intraday=+1
+                size="100000",
+                premium="30000000.00",
+                nbbo_bid="299.90",
+                nbbo_ask="300.10",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
+def csv_late_async_t10m_25m_buy(tmp_csv_path):
+    """Aggressive BUY with $15M premium at 11:00:00 — LATE_ASYNC stream (5 hrs before close)."""
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="NVDA",
+                time="11:00:00",
+                price="150.15",  # above ask=150.10 → dir_intraday=+1
+                size="100000",
+                premium="15000000.00",
+                nbbo_bid="149.90",
+                nbbo_ask="150.10",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
+def csv_late_async_t25m_plus_buy(tmp_csv_path):
+    """Aggressive BUY with $30M premium at 11:00:00 — LATE_ASYNC stream (5 hrs before close)."""
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="SPY",
+                time="11:00:00",
+                price="300.15",  # above ask=300.10 → dir_intraday=+1
+                size="100000",
+                premium="30000000.00",
+                nbbo_bid="299.90",
+                nbbo_ask="300.10",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
 def csv_whale_block(tmp_csv_path):
     """Single trade >= $5M — must increment DP_Whale_Trade_Count in main script."""
     return tmp_csv_path(
@@ -319,6 +391,52 @@ def csv_whale_block(tmp_csv_path):
                 size="10000",
                 premium="6010000.00",
                 sale_cond_codes="average_price_trade",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
+def csv_stale_print(tmp_csv_path):
+    """Stale midday print at 11:00:00 — executed 5 hours before the regular session close.
+
+    A large aggressive BUY (price above ask) with trade value $300,450 landing in
+    the t150k_500k tier.  After the LATE_ASYNC guard patch this row must be
+    classified as LATE_ASYNC, keeping DP_CVD_Intraday_t* clean and uncontaminated.
+    """
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="AAPL",
+                time="11:00:00",
+                price="100.15",
+                size="3000",
+                premium="300450.00",
+                nbbo_bid="99.90",
+                nbbo_ask="100.10",
+            ),
+        ]
+    )
+
+
+@pytest.fixture()
+def csv_close_window_buy(tmp_csv_path):
+    """Legitimate aggressive BUY at 15:45:00 — 15 minutes before the session close.
+
+    Trade time is within the 30-minute close threshold
+    (LATE_ASYNC_MIN_SECONDS_FROM_CLOSE = 1800 s), so this row must NOT be
+    classified as LATE_ASYNC and must remain in the clean INTRADAY stream.
+    """
+    return tmp_csv_path(
+        [
+            _base_row(
+                ticker="AAPL",
+                time="15:45:00",
+                price="100.15",
+                size="3000",
+                premium="300450.00",
+                nbbo_bid="99.90",
+                nbbo_ask="100.10",
             ),
         ]
     )

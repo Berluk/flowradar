@@ -7,19 +7,8 @@ applyTo: "frontend/**"
 
 ---
 
-> 📋 **MIGRATION CONTEXT — Phase 2 will add auth to the frontend**
->
-> Vue 3 stays as-is. The following will be added during Django migration Phase 2:
->
-> - `stores/authStore.ts` — user state, JWT token, login/logout
-> - `composables/useAuth.ts` — token lifecycle, 401 handling, auto-refresh
-> - `views/LoginView.vue` + `views/RegisterView.vue`
-> - `router/index.ts` — auth guards on all existing routes
-> - All stores will need `Authorization: Bearer <token>` header on API calls
-> - `useSSE.ts` — SSE auth strategy: pass the JWT token as a URL query parameter (`?token=<jwt>`) until Phase 2 cookie-based auth is implemented
->
-> Full FE change list: [`docs/migration/django-migration-plan.md`](../../docs/migration/django-migration-plan.md) → "Frontend Changes Required"
-> FE reference doc (patterns, auth guide): `docs/migration/vue-fe-reference.md` _(TODO — write in Phase 2)_
+> ✅ Auth is fully implemented (Phase 2–3 complete). JWT via localStorage,
+> `authStore.ts`, protected routes via `meta: { requiresAuth: true }` navigation guard.
 
 ---
 
@@ -101,14 +90,18 @@ export const useAnalysisStore = defineStore("analysis", () => {
 
 ### Store map
 
-| Store                  | Responsibility                                               | Status     |
-| ---------------------- | ------------------------------------------------------------ | ---------- |
-| `analysisStore.ts`     | Main + Legacy analysis state, upload logs, integrity results | ✅ Exists  |
-| `betaStore.ts`         | Beta analysis state                                          | ✅ Exists  |
-| `marketQuotesStore.ts` | Live ticker quotes                                           | ✅ Exists  |
-| `watchlistStore.ts`    | User watchlist (persisted to localStorage)                   | ✅ Exists  |
-| `swingStore.ts`        | OI swing scanner state                                       | ✅ Exists  |
-| `authStore.ts`         | User state, JWT token, `login()`, `logout()`, `fetchMe()`    | ⏳ Phase 2 |
+| Store                   | Responsibility                                               | Status    |
+| ----------------------- | ------------------------------------------------------------ | --------- |
+| `analysisStore.ts`      | Main + Legacy analysis state, upload logs, integrity results | ✅ Exists |
+| `betaStore.ts`          | Beta analysis state                                          | ✅ Exists |
+| `marketQuotesStore.ts`  | Live ticker quotes                                           | ✅ Exists |
+| `watchlistStore.ts`     | User watchlist (persisted to localStorage)                   | ✅ Exists |
+| `swingStore.ts`         | OI swing scanner state                                       | ✅ Exists |
+| `authStore.ts`          | User state, JWT token, `login()`, `logout()`, `fetchMe()`    | ✅ Exists |
+| `assistantStore.ts`     | Portfolio assistant state, SSE chat, session + message mgmt  | ✅ Exists |
+| `earningsStore.ts`      | Earnings analyzer state                                      | ✅ Exists |
+| `marginStore.ts`        | Margin risk calculator state                                 | ✅ Exists |
+| `dataReadinessStore.ts` | Global data readiness indicator                              | ✅ Exists |
 
 ---
 
@@ -244,51 +237,38 @@ const hasData = computed(() => store.logs.length > 0);
 
 ### ✅ Existing files
 
-| File                            | Responsibility                                        |
-| ------------------------------- | ----------------------------------------------------- |
-| `views/MainView.vue`            | Main tab — upload + analysis (main lake)              |
-| `views/LegacyView.vue`          | Legacy tab — upload + analysis (legacy lake)          |
-| `views/BetaView.vue`            | Beta tab — upload + beta analysis                     |
-| `views/HistoryView.vue`         | Analysis run history                                  |
-| `views/SwingView.vue`           | OI swing scanner                                      |
-| `views/GuideView.vue`           | User guide / documentation                            |
-| `components/CsvUpload.vue`      | File drop zone + upload button — emits `upload` event |
-| `components/LiveTerminal.vue`   | Scrolling terminal — displays SSE log lines           |
-| `components/IntegrityPanel.vue` | Post-upload integrity check results display           |
-| `components/AiPanel.vue`        | Gemini AI narrative display                           |
-| `components/AnalysisForm.vue`   | Ticker input + trigger                                |
-| `components/ChartDisplay.vue`   | Analysis chart image display                          |
-| `components/LakeStatus.vue`     | Session count badges for all 3 lakes                  |
-| `components/WatchlistPanel.vue` | User watchlist management                             |
-| `components/MarketStatus.vue`   | Live market open/close indicator                      |
-| `composables/useSSE.ts`         | SSE connection lifecycle composable                   |
-| `composables/useMoodColor.ts`   | CVD signal → color mapping                            |
-| `i18n/en.ts`                    | English strings                                       |
-| `i18n/pl.ts`                    | Polish strings                                        |
-| `router/index.ts`               | Vue Router — all routes                               |
-| `data/tickers.ts`               | Static ticker list                                    |
-
-### ⏳ Files to add in Phase 2 (auth)
-
-| File                     | Responsibility                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------- |
-| `stores/authStore.ts`    | User state, JWT token, `isAuthenticated`, `login()`, `logout()`, `fetchMe()`      |
-| `composables/useAuth.ts` | Token lifecycle: `localStorage`, `Authorization` header, 401 → refresh → redirect |
-| `views/LoginView.vue`    | Email + password login form                                                       |
-| `views/RegisterView.vue` | Registration form                                                                 |
-
-### ⏳ Files to update in Phase 2-3
-
-| File                          | Required change                                                         |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `router/index.ts`             | Add `meta: { requiresAuth: true }` + `beforeEach` navigation guard      |
-| `stores/analysisStore.ts`     | Add `Authorization: Bearer` header to all `fetch` / `EventSource` calls |
-| `stores/betaStore.ts`         | Same as above                                                           |
-| `stores/swingStore.ts`        | Same as above                                                           |
-| `stores/marketQuotesStore.ts` | Same as above                                                           |
-| `composables/useSSE.ts`       | Auth strategy for `EventSource` (cookie or URL token — TBD Phase 2)     |
-| `i18n/en.ts`                  | Add auth strings: login, logout, register, session expired              |
-| `i18n/pl.ts`                  | Same in Polish                                                          |
+| File                               | Responsibility                                        |
+| ---------------------------------- | ----------------------------------------------------- |
+| `views/MainView.vue`               | Main tab — upload + analysis (main lake)              |
+| `views/LegacyView.vue`             | Legacy tab — upload + analysis (legacy lake)          |
+| `views/BetaView.vue`               | Beta tab — upload + beta analysis                     |
+| `views/HistoryView.vue`            | Analysis run history                                  |
+| `views/SwingView.vue`              | OI swing scanner                                      |
+| `views/GuideView.vue`              | User guide / documentation                            |
+| `views/LoginView.vue`              | Email + password login form                           |
+| `views/RegisterView.vue`           | Registration form                                     |
+| `views/AssistantView.vue`          | AI portfolio assistant (ChatPanel + PortfolioManager) |
+| `views/MarginView.vue`             | Margin risk calculator                                |
+| `views/EarningsView.vue`           | Earnings analyzer                                     |
+| `views/ChatHistoryView.vue`        | Assistant chat session history                        |
+| `components/CsvUpload.vue`         | File drop zone + upload button — emits `upload` event |
+| `components/LiveTerminal.vue`      | Scrolling terminal — displays SSE log lines           |
+| `components/IntegrityPanel.vue`    | Post-upload integrity check results display           |
+| `components/AiPanel.vue`           | Claude AI narrative display                           |
+| `components/AnalysisForm.vue`      | Ticker input + trigger                                |
+| `components/ChartDisplay.vue`      | Analysis chart image display                          |
+| `components/LakeStatus.vue`        | Session count badges for all 3 lakes                  |
+| `components/WatchlistPanel.vue`    | User watchlist management                             |
+| `components/MarketStatus.vue`      | Live market open/close indicator                      |
+| `components/ChatPanel.vue`         | SSE-based chat UI for portfolio assistant             |
+| `components/PortfolioManager.vue`  | Portfolio positions CRUD                              |
+| `components/EarningsChatPanel.vue` | Earnings analyzer AI chat                             |
+| `composables/useSSE.ts`            | SSE connection lifecycle composable                   |
+| `composables/useMoodColor.ts`      | CVD signal → color mapping                            |
+| `i18n/en.ts`                       | English strings                                       |
+| `i18n/pl.ts`                       | Polish strings                                        |
+| `router/index.ts`                  | Vue Router — all routes                               |
+| `data/tickers.ts`                  | Static ticker list                                    |
 
 ---
 

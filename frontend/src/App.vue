@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import {
   Activity,
   Bot,
+  FileText,
   History,
   Waves,
   BookOpen,
@@ -95,6 +96,13 @@ const tabs = [
     path: "/margin",
     icon: ShieldAlert,
     accent: "text-red-400",
+  },
+  {
+    name: "earnings",
+    labelKey: "nav.earnings",
+    path: "/earnings",
+    icon: FileText,
+    accent: "text-violet-400",
   },
 ];
 

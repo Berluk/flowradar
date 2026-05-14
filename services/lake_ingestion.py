@@ -1,8 +1,7 @@
 """
-lake_ingestion.py — CSV ingestion service for the main lake.
+lake_ingestion.py — CSV ingestion service for the main and beta lakes.
 
-A single trading session (CSV file) is ingested into the MAIN lake.
-BETA lake ingestion is disabled — beta algorithm will be redesigned before re-enabling.
+A single trading session (CSV file) is ingested into the MAIN and BETA lakes.
 
 SSE event shape:
     {"event": "log",       "data": "[MAIN] 🌊 Starting tiered-CVD ingestion..."}
@@ -25,11 +24,11 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from lake_integrity import run_integrity_checks_silent
-from services import whale_main_service
+from services import whale_beta_service, whale_main_service
 
-# BETA lake ingestion disabled — beta algorithm will be redesigned before re-enabling.
 _LAKES = [
     ("MAIN", whale_main_service),
+    ("BETA", whale_beta_service),
 ]
 
 

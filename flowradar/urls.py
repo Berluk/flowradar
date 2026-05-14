@@ -45,6 +45,8 @@ urlpatterns = [
     path("api/", include("apps.watchlist.urls")),
     # ── Margin Risk Calculator ─────────────────────────────────────────────────
     path("api/", include("apps.margin.urls")),
+    # ── Earnings Analyzer ─────────────────────────────────────────────────────
+    path("api/earnings/", include("apps.earnings.urls")),
     # ── Chart static files (served by Django in dev, nginx/WhiteNoise in prod) ─
     path(
         "api/charts/main/<path:path>",

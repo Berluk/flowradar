@@ -11,6 +11,7 @@ const name = ref(store.account?.name ?? 'My Portfolio')
 const elv = ref(store.account?.elv ?? '0')
 const cash = ref(store.account?.cash ?? '0')
 const saved = ref(false)
+const saveError = ref<string | null>(null)
 
 // Sync refs when account loads from backend (async fetch completes after mount)
 watch(
@@ -43,11 +44,12 @@ function calcSummary(allPositions: { quantity: string; current_price: string; fx
     }
   }
   const currentExLiq = elvNum - totalMM
+  const blendedMmRate = totalStockValue > 0 ? (totalMM / totalStockValue) * 100 : 0
   let riskLevel: string
   if (currentExLiq <= 0) riskLevel = 'DANGER'
   else if (totalMM > 0 && currentExLiq / totalMM < 0.5) riskLevel = 'WARNING'
   else riskLevel = 'SAFE'
-  return { totalStockValue, totalLeapsValue, totalMM, currentExLiq, riskLevel }
+  return { totalStockValue, totalLeapsValue, totalMM, blendedMmRate, currentExLiq, riskLevel }
 }
 
 const liveSummary = computed(() => {
@@ -82,10 +84,13 @@ const riskLabel = computed(() => {
 })
 
 async function save() {
+  saveError.value = null
   const ok = await store.updateAccount({ name: name.value, elv: elv.value, cash: cash.value })
   if (ok) {
     saved.value = true
     setTimeout(() => { saved.value = false }, 2000)
+  } else {
+    saveError.value = t('margin.account.saveError')
   }
 }
 
@@ -140,6 +145,7 @@ function fmt(n: number): string {
       <Save v-else class="w-4 h-4" />
       {{ saved ? t('margin.account.saved') : t('margin.account.save') }}
     </button>
+    <p v-if="saveError" class="text-xs text-red-400">{{ saveError }}</p>
 
     <!-- Summary — live, always shown when positions exist -->
     <div v-if="store.positions.length > 0" class="border-t border-zinc-800 pt-4 space-y-2 text-sm">
@@ -160,13 +166,25 @@ function fmt(n: number): string {
           </template>
         </div>
       </div>
+      <div v-if="liveSummary.totalLeapsValue > 0" class="flex justify-between text-zinc-400">
+        <span>{{ t('margin.summary.totalLeaps') }}</span>
+        <div class="flex items-center gap-2">
+          <span class="text-zinc-100">${{ fmt(liveSummary.totalLeapsValue) }}</span>
+          <template v-if="projectedSummary">
+            <span class="text-zinc-600">→</span>
+            <span class="text-amber-300">${{ fmt(projectedSummary.totalLeapsValue) }}</span>
+          </template>
+        </div>
+      </div>
       <div class="flex justify-between text-zinc-400">
         <span>{{ t('margin.summary.totalMM') }}</span>
         <div class="flex items-center gap-2">
           <span class="text-zinc-100">${{ fmt(liveSummary.totalMM) }}</span>
+          <span class="text-xs text-zinc-600">({{ liveSummary.blendedMmRate.toFixed(1) }}%)</span>
           <template v-if="projectedSummary">
             <span class="text-zinc-600">→</span>
             <span class="text-amber-300">${{ fmt(projectedSummary.totalMM) }}</span>
+            <span class="text-xs text-zinc-600">({{ projectedSummary.blendedMmRate.toFixed(1) }}%)</span>
           </template>
         </div>
       </div>

@@ -7,6 +7,9 @@
 > ✅ **Phases 0–3 COMPLETE** — Backend migrated to **Django 5 + DRF + PostgreSQL**.
 > `backend/` (FastAPI) has been deleted. All API endpoints live in `apps/`.
 > **Next: Phase 4 — Billing (dj-stripe)**. Full plan: [`docs/migration/django-migration-plan.md`](../docs/migration/django-migration-plan.md)
+>
+> Frontend auth (Phase 2–3) is also complete — authStore, LoginView, RegisterView,
+> router guards, and JWT token lifecycle are all implemented.
 
 ---
 
@@ -37,7 +40,7 @@ Detects when large institutions start building or exiting positions over days/we
 | Storage        | Parquet lakes + **PostgreSQL** (`flowradar_dev`)                                        |
 | Migrations     | `manage.py makemigrations`                                                              |
 | Frontend       | Vue 3 + TypeScript + Tailwind (Vite) + auth layer (authStore, LoginView, RegisterView)  |
-| Tests          | pytest (unit + integration) — 293 tests                                                 |
+| Tests          | pytest (unit + integration) — ~340 tests                                                |
 
 ---
 
@@ -87,7 +90,11 @@ flowradar/
 │   ├── analysis/                   # AnalysisRun model + SSE analysis endpoints
 │   ├── lake/                       # CSV upload + lake status
 │   ├── market/                     # Market quotes
-│   ├── ai/                         # Gemini AI endpoints
+│   ├── ai/                         # Claude AI endpoints (Anthropic)
+│   ├── assistant/                  # PortfolioPosition, ChatSession, ChatMessage + SSE chat
+│   ├── earnings/                   # Earnings analyzer
+│   ├── margin/                     # Margin risk calculator
+│   ├── watchlist/                  # User watchlist (persisted)
 │   └── oi_swing/                   # OI scanner endpoints
 │
 ├── flowradar/                      # Django project config
@@ -105,10 +112,12 @@ flowradar/
 │
 ├── frontend/src/
 │   ├── views/                      # MainView, LegacyView, BetaView, HistoryView, GuideView
-│   │                               # + LoginView, RegisterView (Phase 2)
+│   │                               # + LoginView, RegisterView, AssistantView
+│   │                               # + MarginView, EarningsView, ChatHistoryView
 │   ├── components/                 # CsvUpload, IntegrityPanel, LiveTerminal, AiPanel, ...
+│   │                               # + ChatPanel, PortfolioManager, EarningsChatPanel
 │   ├── stores/                     # analysisStore, betaStore, marketQuotesStore, watchlistStore
-│   │                               # + authStore (Phase 2)
+│   │                               # + authStore, assistantStore, earningsStore, marginStore, dataReadinessStore
 │   ├── composables/                # useSSE.ts, useMoodColor.ts, useAuth.ts
 │   └── i18n/                       # en.ts + pl.ts
 │

@@ -143,8 +143,8 @@ export const useMarginStore = defineStore('margin', () => {
             })
             if (!res.ok) return false
             const updated: MarginAccount = await res.json()
-            account.value = updated
-            positions.value = updated.positions
+            // Update only account-level fields — positions are managed by their own endpoints
+            account.value = { ...updated, positions: positions.value }
             return true
         } catch {
             return false

@@ -27,6 +27,12 @@ const router = createRouter({
     { path: '/assistant', component: AssistantView, meta: { requiresAuth: true } },
     { path: '/chat-history', component: ChatHistoryView, meta: { requiresAuth: true } },
     { path: '/margin', component: MarginView, meta: { requiresAuth: true } },
+    {
+      path: '/earnings',
+      name: 'earnings',
+      component: () => import('../views/EarningsView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

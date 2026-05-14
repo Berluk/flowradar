@@ -109,7 +109,11 @@ function fmt(n: number): string {
               </td>
               <td class="py-2 pr-3 text-right text-zinc-100">${{ fmt(positionValue(pos)) }}</td>
               <td class="py-2 pr-3 text-right text-zinc-300">
-                {{ pos.position_type === 'STOCK' ? '$' + fmt(positionMM(pos)) : '—' }}
+                <template v-if="pos.position_type === 'STOCK'">
+                  <span>${{ fmt(positionMM(pos)) }}</span>
+                  <span class="block text-xs text-zinc-600">{{ (Number(pos.mm_rate) * 100).toFixed(0) }}%</span>
+                </template>
+                <span v-else>—</span>
               </td>
               <td class="py-2 text-right">
                 <div class="flex justify-end gap-2">

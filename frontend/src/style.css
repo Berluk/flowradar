@@ -255,3 +255,29 @@
 .panel-holo:hover {
   box-shadow: 0 8px 32px rgba(0,255,204,0.07), 0 2px 8px rgba(0,0,0,0.4);
 }
+
+/* ── Earnings AI summary — markdown prose styles ────────────────────────── */
+.prose-earnings h2 {
+  @apply text-violet-300 text-sm font-semibold uppercase tracking-wide mt-5 mb-2 border-b border-gray-700/60 pb-1;
+}
+.prose-earnings h3 {
+  @apply text-gray-200 text-sm font-semibold mt-4 mb-1.5;
+}
+.prose-earnings p {
+  @apply text-gray-200 leading-relaxed mb-3;
+}
+.prose-earnings ul {
+  @apply list-disc list-inside space-y-1 mb-3 text-gray-300;
+}
+.prose-earnings li {
+  @apply text-sm leading-relaxed;
+}
+.prose-earnings strong {
+  @apply text-white font-semibold;
+}
+.prose-earnings code {
+  @apply bg-gray-700/60 rounded px-1 py-0.5 text-xs font-mono text-violet-300;
+}
+.prose-earnings pre {
+  @apply bg-gray-900/60 rounded-md p-3 overflow-x-auto text-xs font-mono mb-3 text-gray-300;
+}

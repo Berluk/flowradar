@@ -130,6 +130,9 @@ No output in 3s = run recovery above.
 | Lake integrity    | `python lake_integrity.py 2>&1`                                                     |
 | Fix phantom dates | `python scripts/fix_phantom_date.py` (dry-run) / `--apply`                          |
 | Sync legacy lake  | `python scripts/sync_legacy_lake.py` (dry-run) / `--apply`                          |
+| Make migrations   | `python manage.py makemigrations 2>&1 \| tail -10`                                  |
+| Apply migrations  | `python manage.py migrate 2>&1 \| tail -10`                                         |
+| Django shell      | `python manage.py shell`                                                            |
 | FE dev server     | `cd frontend && npm run dev` (isBackground=true)                                    |
 | FE build          | `cd frontend && npm run build 2>&1 \| tail -20`                                     |
 
@@ -137,8 +140,8 @@ No output in 3s = run recovery above.
 
 ## Environment
 
-- **Python:** 3.10.7 via pyenv (`~/.pyenv/versions/3.10.7/`)
-- **Venv:** `env/` at repo root — always activate before Python commands
+- **Python:** 3.12.13 arm64
+- **Venv:** `.venv/` managed by `uv` — always activate before Python commands
 - **Node:** for frontend (`frontend/` dir)
 - **Repo root:** `/Users/lukasz/flowradar/`
 

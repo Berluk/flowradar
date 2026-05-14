@@ -7,25 +7,8 @@ applyTo: "**/*.py"
 
 ---
 
-> ⚠️ **MIGRATION IN PROGRESS**
->
-> The backend is being migrated from **FastAPI → Django 5 + DRF**.
-> Full plan: [`docs/migration/django-migration-plan.md`](../../docs/migration/django-migration-plan.md)
->
-> **Frozen (FastAPI layer — `backend/` directory only):**
->
-> - ❌ No new features in `backend/` — bug fixes only
-> - ❌ No new SQLAlchemy models — `backend/models/` is frozen
-> - ❌ No new tables via `init_db()` — SQLite schema is frozen
->
-> **Active (Django layer — all new code goes here):**
->
-> - ✅ New endpoints → `apps/<app>/views.py`
-> - ✅ New models → `apps/<app>/models.py` + `manage.py makemigrations`
->
-> **Framework-agnostic (never frozen — always editable):**
->
-> - ✅ `whale_pool_feed.py`, Polars lake ops, `services/` — modify as needed for correctness or performance; preserve existing column contracts and lake schema
+> ✅ Migration complete — all backend code lives in `apps/`. The `backend/` directory
+> (FastAPI + SQLAlchemy) has been deleted. Do not reference it.
 
 ---
 
@@ -46,6 +29,17 @@ applyTo: "**/*.py"
 - **dj-stripe** — billing and subscriptions
 - **Django Admin** — management UI at `/admin`
 - `apps/` directory — all new backend code
+  - `accounts/` — user model, allauth, JWT auth
+  - `analysis/` — AnalysisRun model + SSE analysis endpoints
+  - `lake/` — CSV upload + lake status
+  - `market/` — market quotes
+  - `ai/` — Claude AI endpoints (Anthropic)
+  - `oi_swing/` — OI scanner endpoints
+  - `assistant/` — PortfolioPosition, ChatSession, ChatMessage + SSE chat
+  - `earnings/` — earnings analyzer
+  - `margin/` — margin risk calculator
+  - `watchlist/` — user watchlist (persisted)
+  - `billing/` — dj-stripe, SubscriptionPlan (Phase 4)
 
 ### Unchanged (framework-agnostic — always safe to modify)
 
@@ -179,7 +173,7 @@ TIER_HARD_FLOOR_USD = 10_000  # exclude entirely — pure retail/PFOF
 Any CSV upload must ingest into **all three lakes**:
 
 ```python
-# backend/services/lake_ingestion.py
+# services/lake_ingestion.py
 await stream_all_lakes(csv_path)
 ```
 
@@ -188,7 +182,7 @@ await stream_all_lakes(csv_path)
 Every uploaded CSV must be persisted to `dark_pool_feed/`:
 
 ```python
-# backend/routers/lake.py
+# apps/lake/views.py
 _persist_csv_to_feed_dir(filename, content)  # called before tempfile creation
 ```
 
@@ -298,38 +292,4 @@ class AnalysisStreamView(APIView):
             )
         except ValidationError as e:
             return Response({"error": e.errors()}, status=422)
-```
-
----
-
-## FastAPI Patterns (legacy — `backend/` only, no new code)
-
-### SSE Streaming
-
-All long-running operations (analysis, ingestion) stream via SSE:
-
-```python
-from sse_starlette.sse import EventSourceResponse
-
-@router.post("/upload/main")
-async def upload(file: UploadFile = File(...)) -> EventSourceResponse:
-    return EventSourceResponse(stream_all_lakes(tmp_path))
-```
-
-SSE event shape:
-
-```python
-{"event": "log",       "data": "[MAIN] 🌊 Starting ingestion..."}
-{"event": "integrity", "data": "🔬 Running checks..."}
-{"event": "done",      "data": "✅ All lakes updated."}
-{"event": "error",     "data": "❌ Something failed."}
-```
-
-### Blocking code → thread pool
-
-Never block the event loop:
-
-```python
-import anyio
-result = await anyio.to_thread.run_sync(blocking_function)
 ```

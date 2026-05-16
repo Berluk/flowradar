@@ -482,6 +482,8 @@ export const pl = {
       inline: 'Zgodnie',
       tabAnalysis: 'Analiza',
       tabDiscussion: 'Dyskusja',
+      extendedThinking: 'Rozszerzone Myślenie',
+      extendedThinkingHint: 'Głębsze rozumowanie — ok. +$0.37 za analizę',
     },
     chat: {
       placeholder: 'Zadaj pytanie dotyczące tego raportu...',

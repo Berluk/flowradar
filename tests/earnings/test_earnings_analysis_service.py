@@ -18,7 +18,18 @@ Coverage:
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
+
+# ---------------------------------------------------------------------------
+# Async helpers
+# ---------------------------------------------------------------------------
+
+
+async def _collect_async(gen) -> list[str]:
+    """Drain an async generator into a list."""
+    return [chunk async for chunk in gen]
+
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -56,26 +67,40 @@ bullish — beat on all key metrics with raised guidance.
 
 class TestStreamEarningsAnalysis:
     def _make_mock_stream(self, chunks: list[str]):
-        """Build a mock context-manager that yields text chunks."""
-        mock_stream = MagicMock()
-        mock_stream.__enter__ = MagicMock(return_value=mock_stream)
-        mock_stream.__exit__ = MagicMock(return_value=False)
-        mock_stream.text_stream = iter(chunks)
-        return mock_stream
+        """Build an async mock context-manager that yields text chunks."""
+
+        async def _text_stream():
+            for chunk in chunks:
+                yield chunk
+
+        final_msg = MagicMock()
+        final_msg.usage.input_tokens = 1000
+        final_msg.usage.output_tokens = 200
+
+        stream_obj = AsyncMock()
+        stream_obj.text_stream = _text_stream()
+        stream_obj.get_final_message = AsyncMock(return_value=final_msg)
+
+        ctx = AsyncMock()
+        ctx.__aenter__ = AsyncMock(return_value=stream_obj)
+        ctx.__aexit__ = AsyncMock(return_value=False)
+        return ctx
 
     def test_yields_sse_formatted_chunks(self):
         from services.earnings_analysis_service import stream_earnings_analysis
 
-        mock_stream = self._make_mock_stream(["Hello ", "world"])
+        mock_ctx = self._make_mock_stream(["Hello ", "world"])
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            chunks = list(
-                stream_earnings_analysis(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="AAPL",
-                    company_name="Apple Inc.",
-                    period="Q1-2026",
-                    report_type="quarterly",
+            mock_client.messages.stream.return_value = mock_ctx
+            chunks = asyncio.run(
+                _collect_async(
+                    stream_earnings_analysis(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="AAPL",
+                        company_name="Apple Inc.",
+                        period="Q1-2026",
+                        report_type="quarterly",
+                    )
                 )
             )
         assert "data: Hello \n\n" in chunks
@@ -85,16 +110,18 @@ class TestStreamEarningsAnalysis:
     def test_prompt_contains_ticker_and_company(self):
         from services.earnings_analysis_service import stream_earnings_analysis
 
-        mock_stream = self._make_mock_stream([])
+        mock_ctx = self._make_mock_stream([])
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            list(
-                stream_earnings_analysis(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="MSFT",
-                    company_name="Microsoft Corporation",
-                    period="Q2-2026",
-                    report_type="quarterly",
+            mock_client.messages.stream.return_value = mock_ctx
+            asyncio.run(
+                _collect_async(
+                    stream_earnings_analysis(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="MSFT",
+                        company_name="Microsoft Corporation",
+                        period="Q2-2026",
+                        report_type="quarterly",
+                    )
                 )
             )
 
@@ -107,16 +134,18 @@ class TestStreamEarningsAnalysis:
     def test_prompt_contains_raw_text(self):
         from services.earnings_analysis_service import stream_earnings_analysis
 
-        mock_stream = self._make_mock_stream([])
+        mock_ctx = self._make_mock_stream([])
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            list(
-                stream_earnings_analysis(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="AAPL",
-                    company_name="Apple Inc.",
-                    period="Q1-2026",
-                    report_type="quarterly",
+            mock_client.messages.stream.return_value = mock_ctx
+            asyncio.run(
+                _collect_async(
+                    stream_earnings_analysis(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="AAPL",
+                        company_name="Apple Inc.",
+                        period="Q1-2026",
+                        report_type="quarterly",
+                    )
                 )
             )
 
@@ -132,30 +161,40 @@ class TestStreamEarningsAnalysis:
 
 class TestStreamEarningsChat:
     def _make_mock_stream(self, chunks: list[str]):
-        mock_stream = MagicMock()
-        mock_stream.__enter__ = MagicMock(return_value=mock_stream)
-        mock_stream.__exit__ = MagicMock(return_value=False)
-        mock_stream.text_stream = iter(chunks)
-        return mock_stream
+        """Build an async mock context-manager that yields text chunks."""
+
+        async def _text_stream():
+            for chunk in chunks:
+                yield chunk
+
+        stream_obj = AsyncMock()
+        stream_obj.text_stream = _text_stream()
+
+        ctx = AsyncMock()
+        ctx.__aenter__ = AsyncMock(return_value=stream_obj)
+        ctx.__aexit__ = AsyncMock(return_value=False)
+        return ctx
 
     def test_system_prompt_injects_ai_summary(self):
         from services.earnings_analysis_service import stream_earnings_chat
 
-        mock_stream = self._make_mock_stream([])
+        mock_ctx = self._make_mock_stream([])
         ai_summary = "Strong revenue beat with raised guidance."
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            list(
-                stream_earnings_chat(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="AAPL",
-                    company_name="Apple Inc.",
-                    period="Q1-2026",
-                    report_type="quarterly",
-                    ai_summary=ai_summary,
-                    key_metrics={"revenue": {"value": "$10.1B"}},
-                    message_history=[],
-                    user_message="What drove the revenue beat?",
+            mock_client.messages.stream.return_value = mock_ctx
+            asyncio.run(
+                _collect_async(
+                    stream_earnings_chat(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="AAPL",
+                        company_name="Apple Inc.",
+                        period="Q1-2026",
+                        report_type="quarterly",
+                        ai_summary=ai_summary,
+                        key_metrics={"revenue": {"value": "$10.1B"}},
+                        message_history=[],
+                        user_message="What drove the revenue beat?",
+                    )
                 )
             )
 
@@ -167,21 +206,23 @@ class TestStreamEarningsChat:
     def test_system_prompt_injects_key_metrics(self):
         from services.earnings_analysis_service import stream_earnings_chat
 
-        mock_stream = self._make_mock_stream([])
+        mock_ctx = self._make_mock_stream([])
         key_metrics = {"revenue": {"value": "$10.1B", "beat_miss": "beat"}}
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            list(
-                stream_earnings_chat(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="AAPL",
-                    company_name="Apple Inc.",
-                    period="Q1-2026",
-                    report_type="quarterly",
-                    ai_summary="Summary.",
-                    key_metrics=key_metrics,
-                    message_history=[],
-                    user_message="Tell me about EPS.",
+            mock_client.messages.stream.return_value = mock_ctx
+            asyncio.run(
+                _collect_async(
+                    stream_earnings_chat(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="AAPL",
+                        company_name="Apple Inc.",
+                        period="Q1-2026",
+                        report_type="quarterly",
+                        ai_summary="Summary.",
+                        key_metrics=key_metrics,
+                        message_history=[],
+                        user_message="Tell me about EPS.",
+                    )
                 )
             )
 
@@ -192,25 +233,27 @@ class TestStreamEarningsChat:
     def test_message_history_capped_at_40_turns(self):
         from services.earnings_analysis_service import stream_earnings_chat
 
-        mock_stream = self._make_mock_stream([])
+        mock_ctx = self._make_mock_stream([])
         # Build 60 turns — only last 40 should be passed
         history = [
             {"role": "user" if i % 2 == 0 else "assistant", "content": f"msg {i}"}
             for i in range(60)
         ]
         with patch("services.earnings_analysis_service._client") as mock_client:
-            mock_client.messages.stream.return_value = mock_stream
-            list(
-                stream_earnings_chat(
-                    raw_text=SAMPLE_RAW_TEXT,
-                    ticker="AAPL",
-                    company_name="Apple Inc.",
-                    period="Q1-2026",
-                    report_type="quarterly",
-                    ai_summary="Summary.",
-                    key_metrics={},
-                    message_history=history,
-                    user_message="Current question.",
+            mock_client.messages.stream.return_value = mock_ctx
+            asyncio.run(
+                _collect_async(
+                    stream_earnings_chat(
+                        raw_text=SAMPLE_RAW_TEXT,
+                        ticker="AAPL",
+                        company_name="Apple Inc.",
+                        period="Q1-2026",
+                        report_type="quarterly",
+                        ai_summary="Summary.",
+                        key_metrics={},
+                        message_history=history,
+                        user_message="Current question.",
+                    )
                 )
             )
 

@@ -419,7 +419,7 @@ class TestChatView:
         report, _ = self._make_report_with_analysis(user)
         client = _auth_client(user)
 
-        def _fake_chat(*args, **kwargs):
+        async def _fake_chat(*args, **kwargs):
             yield "data: Great question\n\n"
             yield "data: [DONE]\n\n"
 
@@ -442,7 +442,7 @@ class TestChatView:
         report, _ = self._make_report_with_analysis(user)
         client = _auth_client(user)
 
-        def _fake_chat(*args, **kwargs):
+        async def _fake_chat(*args, **kwargs):
             yield "data: Answer\n\n"
             yield "data: [DONE]\n\n"
 
@@ -465,7 +465,7 @@ class TestChatView:
         report, _ = self._make_report_with_analysis(user)
         client = _auth_client(user)
 
-        def _fake_chat(*args, **kwargs):
+        async def _fake_chat(*args, **kwargs):
             yield "data: The revenue grew\n\n"
             yield "data:  due to services.\n\n"
             yield "data: [DONE]\n\n"

@@ -74,6 +74,7 @@ export const useEarningsStore = defineStore('earnings', () => {
     const currentSession = ref<EarningsChatSession | null>(null)
     const chatMessages = ref<EarningsChatMessage[]>([])
     const error = ref<string | null>(null)
+    const extendedThinking = ref(false)
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -161,12 +162,14 @@ export const useEarningsStore = defineStore('earnings', () => {
         }
     }
 
-    async function streamAnalysis(id: number, locale: string = 'en'): Promise<void> {
+    async function streamAnalysis(id: number, locale: string = 'en', useExtendedThinking: boolean = false): Promise<void> {
         error.value = null
         isStreaming.value = true
         streamBuffer.value = ''
         try {
-            const res = await fetch(`/api/earnings/reports/${id}/stream/?locale=${locale}`, {
+            const params = new URLSearchParams({ locale })
+            if (useExtendedThinking) params.set('extended_thinking', '1')
+            const res = await fetch(`/api/earnings/reports/${id}/stream/?${params.toString()}`, {
                 headers: authHeaders(),
             })
             if (!res.ok) throw new Error(`Stream failed: ${res.status}`)
@@ -355,6 +358,7 @@ export const useEarningsStore = defineStore('earnings', () => {
         currentSession,
         chatMessages,
         error,
+        extendedThinking,
         // actions
         fetchReports,
         uploadReport,

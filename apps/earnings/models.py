@@ -133,6 +133,7 @@ class EarningsAnalysis(models.Model):
     raw_text = models.TextField()
     ai_summary = models.TextField(blank=True, default="")
     key_metrics = models.JSONField(default=dict)
+    token_usage = models.JSONField(default=dict, blank=True)
     sentiment = models.CharField(
         max_length=10,
         choices=SENTIMENT_CHOICES,

@@ -88,7 +88,7 @@ function guidanceVal(): string {
 async function handleRunAnalysis(): Promise<void> {
     const ok = await store.runAnalysis(props.report.id)
     if (ok) {
-        await store.streamAnalysis(props.report.id, locale.value)
+        await store.streamAnalysis(props.report.id, locale.value, store.extendedThinking)
         await store.fetchAnalysis(props.report.id)
     }
 }
@@ -110,6 +110,30 @@ async function handleRunAnalysis(): Promise<void> {
                 >
                     {{ t('earnings.analysis.sentiment') }}: {{ analysis.sentiment }}
                 </span>
+                <!-- Extended Thinking toggle -->
+                <label
+                    class="flex items-center gap-1.5 cursor-pointer select-none"
+                    :title="t('earnings.analysis.extendedThinkingHint')"
+                >
+                    <span class="text-xs text-gray-400">{{ t('earnings.analysis.extendedThinking') }}</span>
+                    <button
+                        role="switch"
+                        :aria-checked="store.extendedThinking"
+                        :disabled="store.isAnalysing || store.isStreaming"
+                        :class="[
+                            'relative inline-flex h-4 w-7 items-center rounded-full transition-colors duration-200 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed',
+                            store.extendedThinking ? 'bg-violet-500' : 'bg-gray-600'
+                        ]"
+                        @click="store.extendedThinking = !store.extendedThinking"
+                    >
+                        <span
+                            :class="[
+                                'inline-block h-2.5 w-2.5 rounded-full bg-white shadow transform transition-transform duration-200',
+                                store.extendedThinking ? 'translate-x-3.5' : 'translate-x-0.5'
+                            ]"
+                        />
+                    </button>
+                </label>
                 <!-- Run analysis button -->
                 <button
                     :disabled="store.isAnalysing || store.isStreaming"

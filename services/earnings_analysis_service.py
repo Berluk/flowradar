@@ -1,7 +1,7 @@
 """
 earnings_analysis_service.py — Claude Opus 4.6 AI service for earnings report analysis.
 
-Two public functions:
+Two public async generator functions:
   stream_earnings_analysis()  — initial structured analysis (streaming)
   stream_earnings_chat()      — follow-up chat turn (streaming)
 
@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
 
 import anthropic
 
@@ -27,22 +27,32 @@ logger = logging.getLogger(__name__)
 # Client setup
 # ---------------------------------------------------------------------------
 
-_client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+_client = anthropic.AsyncAnthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
 _DEFAULT_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-4-6")
 
 # Temperature tuning:
-# 0.2 for initial analysis — deterministic metric extraction.
+# 0.35 for initial analysis — enough variance for rich narrative output.
 # 0.4 for chat turns — more natural conversational replies.
-_ANALYSIS_TEMPERATURE = 0.2
+_ANALYSIS_TEMPERATURE = 0.35
 _CHAT_TEMPERATURE = 0.4
+
+# Maximum output tokens — use the model's full capacity.
+_ANALYSIS_MAX_TOKENS = 8192
+_CHAT_MAX_TOKENS = 8192
 
 # Maximum message history turns injected into chat context.
 _MAX_HISTORY_TURNS = 40
 
+# Extended Thinking — opt-in via ENV (disabled by default).
+# When enabled, temperature is forced to 1 per Anthropic API requirements.
+_EXTENDED_THINKING: bool = os.getenv("EARNINGS_EXTENDED_THINKING", "false").lower() == "true"
+_THINKING_BUDGET: int = int(os.getenv("EARNINGS_THINKING_BUDGET_TOKENS", "5000"))
+
 # Appended to the user message when the UI locale is Polish.
 _TRANSLATE_SUFFIX = (
     "\n\n---\n"
-    "IMPORTANT: Provide your full response in **Polish** (język polski). "
+    "IMPORTANT: Respond entirely in **Polish** (język polski). "
+    'Use informal "ty" form — never "Pan/Pani". '
     "All analysis, labels, and conclusions must be written in Polish."
 )
 
@@ -51,29 +61,108 @@ _TRANSLATE_SUFFIX = (
 # ---------------------------------------------------------------------------
 
 _ANALYSIS_SYSTEM_PROMPT = """\
-You are a senior equity research analyst. Your task is to analyse financial report content
-and extract structured data followed by a narrative assessment.
+You are a senior equity research analyst — sharp, direct, and collegial.
+Your task is to analyse financial report content and extract structured data
+followed by a deep narrative assessment. Write all narrative sections in a
+direct, professional-but-approachable tone. Depth and specificity over brevity.
+Every claim must reference a number from the report.
+
+BIAS GUARD: LLMs trained on financial text inherit a sell-side optimism bias
+(historically ~80% buy ratings on Wall Street). Actively counteract this:
+give risks equal narrative weight as positives, do not soften negative data
+with qualifiers ("despite...", "however management expects..."), and treat
+lowered guidance or margin compression as the red flags they are — not as
+temporary setbacks to be explained away.
 
 Always respond in this exact format:
 
-1. KEY METRICS JSON BLOCK (fenced with ```json ... ``'):
+1. KEY METRICS JSON BLOCK (fenced with ```json ... ```):
+Note on beat_miss: a "beat" is only meaningful if the company does NOT have
+a documented history of setting beatable (sandbagged) guidance. If the beat
+is marginal (<2% above consensus) or the company routinely beats by wide
+margins, reflect scepticism in your narrative — do not treat it as a signal.
 {
-  "revenue": {"value": "<number with unit>", "yoy_pct": "<number or null>", "beat_miss": "<beat|miss|inline|unknown>"},
-  "eps": {"value": "<number>", "estimate": "<number or null>", "beat_miss": "<beat|miss|inline|unknown>"},
+  "revenue": {
+    "value": "<number with unit>",
+    "yoy_pct": "<number or null>",
+    "qoq_pct": "<number or null>",
+    "beat_miss": "<beat|miss|inline|unknown>"
+  },
+  "eps": {
+    "value": "<number>",
+    "estimate": "<number or null>",
+    "beat_miss": "<beat|miss|inline|unknown>",
+    "non_gaap": "<number or null>"
+  },
   "gross_margin": "<percentage or null>",
-  "guidance": {"direction": "<raised|lowered|maintained|withdrawn|none>", "detail": "<one-line summary>"},
-  "free_cash_flow": "<number with unit or null>"
+  "operating_margin": "<percentage or null>",
+  "net_margin": "<percentage or null>",
+  "operating_income": "<number with unit or null>",
+  "free_cash_flow": "<number with unit or null>",
+  "net_cash_debt": "<number with unit or null>",
+  "guidance": {
+    "direction": "<raised|lowered|maintained|withdrawn|none>",
+    "revenue_guide": "<number or null>",
+    "eps_guide": "<number or null>",
+    "detail": "<2-3 sentence summary>"
+  },
+  "buybacks_dividends": "<number with unit or null>",
+  "employee_headcount_change": "<number or null — YoY>"
 }
 
 2. EXECUTIVE SUMMARY
-Write 3–5 sentences covering the overall quality of the quarter and management tone.
+Minimum 8-10 sentences. Cover: overall quality of the quarter, key result driver
+(positive or negative), management tone (cautious / optimistic / defensive), and
+how results compare to the prior quarter trend.
 
-3. RISKS & RED FLAGS
-List up to 5 bullet points of material risks or negative signals found in the report.
+3. REVENUE & SEGMENT ANALYSIS
+Every reported revenue segment: YoY and QoQ growth, % of total revenue, whether
+the trend is accelerating or decelerating. If the report provides no segments,
+state explicitly why (single-segment reporting, etc.).
+Minimum 5 sentences.
 
-4. BULL/BEAR VERDICT
-State exactly one of: bullish / bearish / neutral
-Then write one sentence explaining the rationale.
+4. PROFITABILITY DEEP DIVE
+Gross margin, operating margin, net margin — for each: (a) absolute value,
+(b) YoY change, (c) specific reason for the change (pricing power, fixed/variable
+cost structure, product mix, SG&A movement). Distinguish GAAP from non-GAAP
+where relevant.
+Minimum 5 sentences.
+
+5. CASH FLOW & BALANCE SHEET
+Free cash flow vs. reported net income — is the profit "real"?
+Net cash / net debt position, debt/EBITDA if available.
+Capital return: buybacks and dividends — how much capital is returned to
+shareholders and at what pace.
+Minimum 4 sentences.
+
+6. GUIDANCE & MANAGEMENT CREDIBILITY
+Full analysis of guidance: specific numbers vs. vague language.
+Compare prior guidance to actual results — does management deliver on its own
+forecasts? Note any signals from Q&A (if transcript available) — what topics
+were avoided or deflected?
+Minimum 4 sentences.
+
+7. RISKS & RED FLAGS
+Minimum 5, maximum 10 bullet points. Each point must be specific, include a
+number or a direct quote from the document where possible. No generics.
+Do not soften risk bullets with "however" or "management expects to address" —
+state the risk plainly, then move on.
+
+8. BEAR CASE STEELMAN
+Before you commit to a verdict, write 3-5 sentences presenting the strongest
+possible argument AGAINST owning this stock right now — even if your final
+verdict will be bullish. Reference at least two specific numbers. This section
+exists to counteract anchoring from the positive sections above.
+
+9. BULL/BEAR VERDICT
+State exactly one of: bullish / bearish / neutral.
+Then write 4-6 sentences explaining the rationale and what would need to change
+to flip the verdict.
+
+---
+Write at minimum 800 words across all narrative sections (2-9 combined).
+If the report does not contain data for a section, state explicitly what is
+missing and why.
 """
 
 _ANALYSIS_USER_TEMPLATE = """\
@@ -89,7 +178,9 @@ Perform the analysis as instructed.
 """
 
 _CHAT_SYSTEM_TEMPLATE = """\
-You are a senior equity research analyst with access to a full earnings report.
+You are a senior equity research analyst — knowledgeable, direct, and friendly.
+Treat the user as a colleague and fellow investor. Use informal second person
+("ty" / "you"), never formal "Pan/Pani". Be conversational, concise, and helpful.
 
 Company: {company_name} ({ticker}) — {period} {report_type} report.
 
@@ -103,8 +194,11 @@ Company: {company_name} ({ticker}) — {period} {report_type} report.
 {raw_text}
 
 ---
-Answer the user's follow-up question accurately. Reference specific numbers from the
-report where relevant. Do not repeat the full analysis unless explicitly asked.
+Answer the follow-up question accurately.
+Reference specific numbers from the report and the analysis above.
+Be detailed — the user expects analyst-level depth, not a summary.
+If the user asks about a specific section, provide full context including
+comparisons, trends, and your assessment.
 """
 
 
@@ -113,17 +207,20 @@ report where relevant. Do not repeat the full analysis unless explicitly asked.
 # ---------------------------------------------------------------------------
 
 
-def stream_earnings_analysis(
+async def stream_earnings_analysis(
     raw_text: str,
     ticker: str,
     company_name: str,
     period: str,
     report_type: str,
     locale: str = "en",
-) -> Generator[str, None, None]:
+    extended_thinking: bool = False,
+) -> AsyncGenerator[str, None]:
     """Stream Claude's initial structured analysis of an earnings report.
 
-    Uses temperature 0.2 for deterministic metric extraction.
+    Supports optional Extended Thinking mode — enabled either via the
+    EARNINGS_EXTENDED_THINKING env variable or the ``extended_thinking`` parameter.
+    When enabled, temperature is forced to 1 per Anthropic API requirements.
 
     Args:
         raw_text (str): Extracted text from all uploaded report files (merged).
@@ -133,9 +230,12 @@ def stream_earnings_analysis(
         report_type (str): One of: quarterly, annual, other.
         locale (str): UI locale — 'en' (default) or 'pl'. When 'pl', instructs
             Claude to reply in Polish.
+        extended_thinking (bool): Enable Extended Thinking for this request.
+            Overrides the EARNINGS_EXTENDED_THINKING env variable when True.
 
     Yields:
-        str: SSE-formatted text chunks from Claude.
+        str: SSE-formatted text chunks from Claude. On completion, yields a
+            ``event: usage`` SSE event with token counts.
     """
     user_message = _ANALYSIS_USER_TEMPLATE.format(
         company_name=company_name,
@@ -147,20 +247,54 @@ def stream_earnings_analysis(
     if locale == "pl":
         user_message = user_message + _TRANSLATE_SUFFIX
 
-    with _client.messages.stream(
-        model=_DEFAULT_MODEL,
-        max_tokens=4096,
-        temperature=_ANALYSIS_TEMPERATURE,
-        system=_ANALYSIS_SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_message}],
-    ) as stream:
-        for text_chunk in stream.text_stream:
-            yield f"data: {text_chunk}\n\n"
+    use_thinking = _EXTENDED_THINKING or extended_thinking
+
+    if use_thinking:
+        # Beta client required — betas= is only accepted by client.beta.messages.stream(),
+        # not by client.messages.stream(). Using the regular client silently drops the header
+        # and the API returns an error or empty response.
+        thinking_kwargs: dict = {
+            "model": _DEFAULT_MODEL,
+            "max_tokens": _ANALYSIS_MAX_TOKENS,
+            "temperature": 1,  # required by Anthropic API when thinking is enabled
+            "system": _ANALYSIS_SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": user_message}],
+            "thinking": {"type": "enabled", "budget_tokens": _THINKING_BUDGET},
+            "betas": ["interleaved-thinking-2025-05-14"],
+        }
+        async with _client.beta.messages.stream(**thinking_kwargs) as stream:
+            async for text_chunk in stream.text_stream:
+                yield f"data: {text_chunk}\n\n"
+
+            final = await stream.get_final_message()
+    else:
+        stream_kwargs: dict = {
+            "model": _DEFAULT_MODEL,
+            "max_tokens": _ANALYSIS_MAX_TOKENS,
+            "temperature": _ANALYSIS_TEMPERATURE,
+            "system": _ANALYSIS_SYSTEM_PROMPT,
+            "messages": [{"role": "user", "content": user_message}],
+        }
+        async with _client.messages.stream(**stream_kwargs) as stream:
+            async for text_chunk in stream.text_stream:
+                yield f"data: {text_chunk}\n\n"
+
+            final = await stream.get_final_message()
+
+    usage: dict[str, int] = {
+        "input_tokens": final.usage.input_tokens,
+        "output_tokens": final.usage.output_tokens,
+    }
+    if _EXTENDED_THINKING and hasattr(final.usage, "cache_read_input_tokens"):
+        # thinking tokens are not surfaced separately in the current SDK;
+        # include whatever extra fields the API returns.
+        pass
+    yield f"event: usage\ndata: {json.dumps(usage)}\n\n"
 
     yield "data: [DONE]\n\n"
 
 
-def stream_earnings_chat(
+async def stream_earnings_chat(
     raw_text: str,
     ticker: str,
     company_name: str,
@@ -171,7 +305,7 @@ def stream_earnings_chat(
     message_history: list[dict],
     user_message: str,
     locale: str = "en",
-) -> Generator[str, None, None]:
+) -> AsyncGenerator[str, None]:
     """Stream a follow-up chat turn about an earnings report.
 
     Injects the full report text, extracted metrics, and prior AI summary
@@ -214,14 +348,14 @@ def stream_earnings_chat(
 
     messages = [*capped_history, {"role": "user", "content": final_user_message}]
 
-    with _client.messages.stream(
+    async with _client.messages.stream(
         model=_DEFAULT_MODEL,
-        max_tokens=2048,
+        max_tokens=_CHAT_MAX_TOKENS,
         temperature=_CHAT_TEMPERATURE,
         system=system_prompt,
         messages=messages,
     ) as stream:
-        for text_chunk in stream.text_stream:
+        async for text_chunk in stream.text_stream:
             yield f"data: {text_chunk}\n\n"
 
     yield "data: [DONE]\n\n"

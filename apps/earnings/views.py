@@ -383,8 +383,11 @@ class EarningsStreamView(View):
         if locale not in ("en", "pl"):
             locale = "en"
 
+        extended_thinking: bool = request.GET.get("extended_thinking", "") in ("1", "true", "yes")
+
         async def event_stream():
             accumulated = []
+            token_usage: dict = {}
             try:
                 gen = earnings_analysis_service.stream_earnings_analysis(
                     raw_text=analysis.raw_text,
@@ -393,8 +396,19 @@ class EarningsStreamView(View):
                     period=report.period,
                     report_type=report.report_type,
                     locale=locale,
+                    extended_thinking=extended_thinking,
                 )
-                for chunk in gen:
+                async for chunk in gen:
+                    if chunk.startswith("event: usage\n"):
+                        # Parse token usage — do NOT forward to client
+                        data_line = chunk.split("data: ", 1)[-1].strip()
+                        try:
+                            import json as _json_usage
+
+                            token_usage = _json_usage.loads(data_line)
+                        except Exception:
+                            pass
+                        continue
                     accumulated.append(chunk)
                     yield chunk
             except Exception as exc:
@@ -415,6 +429,7 @@ class EarningsStreamView(View):
                 ai_summary=full_text,
                 key_metrics=key_metrics,
                 sentiment=sentiment,
+                token_usage=token_usage,
             )
             await sync_to_async(EarningsReport.objects.filter(pk=report.pk).update)(
                 status=EarningsReport.DONE
@@ -522,7 +537,7 @@ class EarningsChatCreateView(View):
                     user_message=user_message_text,
                     locale=locale,
                 )
-                for chunk in gen:
+                async for chunk in gen:
                     accumulated_chunks.append(chunk)
                     yield chunk
             except Exception as exc:

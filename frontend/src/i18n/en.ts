@@ -482,6 +482,8 @@ export const en = {
       inline: 'In-line',
       tabAnalysis: 'Analysis',
       tabDiscussion: 'Discussion',
+      extendedThinking: 'Extended Thinking',
+      extendedThinkingHint: 'Deeper reasoning — adds ~$0.37 per analysis',
     },
     chat: {
       placeholder: 'Ask a follow-up question about this report...',

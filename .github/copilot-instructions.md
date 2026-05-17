@@ -161,6 +161,8 @@ flowradar/
 
 **File lifecycle:** 7. New file fully replaces old one (content migrated, no unique logic) → **delete** the old file 8. Old file had unique business logic / algorithm / history worth keeping → **move to `.github/archive/`** and add a row to `.github/archive/README.md` 9. Never leave superseded files in their original location without one of the above actions
 
+**Documentation:** 10. After completing any feature (new Django app, new service, new Vue view/store/component) → **update `README.md`**: Project Structure tree, the relevant AI/Architecture section, and any affected workflow/command examples. Do this as the final step of every feature implementation, without being asked.
+
 ---
 
 ## Detail Files

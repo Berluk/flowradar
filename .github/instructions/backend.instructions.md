@@ -14,31 +14,27 @@ applyTo: "**/*.py"
 
 ## Stack
 
-### Current (FastAPI — read-only during migration)
+### Current (Django 5 + DRF)
 
 - **Python 3.12.13** (venv at `.venv/`) — `source .venv/bin/activate`
-- **FastAPI** — async, SSE streaming via `sse-starlette`
-- **SQLAlchemy 2.0** — ORM for `whale_history.db` (SQLite)
-- `backend/` directory — **DO NOT add new code here**
-
-### Target (Django — all new code goes here)
-
 - **Django 5.x + Django REST Framework** — API layer
-- **PostgreSQL 16+** — replaces SQLite
+- **PostgreSQL 16+** — primary database (`flowradar_dev`)
 - **django-allauth + simplejwt** — auth
-- **dj-stripe** — billing and subscriptions
+- **dj-stripe** — billing and subscriptions (Phase 4, not yet active)
 - **Django Admin** — management UI at `/admin`
-- `apps/` directory — all new backend code
+- **Anthropic Claude API** — all AI pipelines (`claude-sonnet-4-6` default)
+- `apps/` directory — all backend code
   - `accounts/` — user model, allauth, JWT auth
-  - `analysis/` — AnalysisRun model + SSE analysis endpoints
-  - `lake/` — CSV upload + lake status
+  - `analysis/` — AnalysisRun, AnalysisFeedback + SSE analysis endpoints
+  - `lake/` — CSV upload + lake status (3-lake invariant)
   - `market/` — market quotes
-  - `ai/` — Claude AI endpoints (Anthropic)
+  - `ai/` — Claude dark pool interpretation (SSE)
   - `oi_swing/` — OI scanner endpoints
   - `assistant/` — PortfolioPosition, ChatSession, ChatMessage + SSE chat
-  - `earnings/` — earnings analyzer
+  - `earnings/` — earnings analyzer + document parsing
   - `margin/` — margin risk calculator
   - `watchlist/` — user watchlist (persisted)
+  - `crypto/` — RWA/tokenization assistant (SSE chat + file upload)
   - `billing/` — dj-stripe, SubscriptionPlan (Phase 4)
 
 ### Unchanged (framework-agnostic — always safe to modify)
@@ -292,4 +288,108 @@ class AnalysisStreamView(APIView):
             )
         except ValidationError as e:
             return Response({"error": e.errors()}, status=422)
+```
+
+---
+
+## Testing — Non-Negotiable
+
+Every new feature (Django app, service, view, model) **must ship with tests**.
+Tests are never optional and must be written in the same PR as the feature code.
+
+### Test location
+
+```
+tests/
+  <app_name>/          # one subdirectory per Django app
+    __init__.py
+    test_views.py      # integration tests — HTTP endpoints (mock all external I/O)
+    test_<service>.py  # unit tests — service layer (mock external APIs / DB)
+  integration/         # cross-app lake integrity tests
+  main/ legacy/        # feed engine unit tests
+```
+
+### Required coverage for every new app
+
+| What                 | Where                     | What to test                                                     |
+| -------------------- | ------------------------- | ---------------------------------------------------------------- |
+| DRF / async views    | `test_views.py`           | HTTP status codes, response shape, auth (401), user scoping      |
+| SSE streaming views  | `test_views.py`           | `[ERROR]` on bad input, chunks streamed, DB state after stream   |
+| Service functions    | `test_<service>.py`       | Happy path, partial failures return safe defaults (never raises) |
+| Model create/cascade | `test_views.py` (via API) | FK cascade on delete, field defaults                             |
+
+### Patterns
+
+**SSE streaming — consume INSIDE the `with patch(...)` block:**
+
+```python
+# ✅ CORRECT — generator runs while mock is active
+with patch("apps.foo.views.some_service.stream_fn", side_effect=_fake_gen):
+    response = client.post("/api/foo/", ...)
+    text = _collect_sse(response)          # ← INSIDE with block
+
+# ❌ WRONG — mock is restored before generator runs
+with patch(...):
+    response = client.post("/api/foo/", ...)
+_collect_sse(response)                     # ← outside with block — real API called
+```
+
+**Async service mocking:**
+
+```python
+from unittest.mock import AsyncMock, patch
+
+with patch("services.foo_service.some_async_fn", new=AsyncMock(return_value={...})):
+    result = await foo_service.my_function()
+```
+
+**Async generator mock (for SSE services):**
+
+```python
+async def _fake_stream(**kwargs):
+    yield "chunk one"
+    yield "chunk two"
+
+with patch("apps.foo.views.bar_service.stream_fn", side_effect=_fake_stream):
+    ...
+```
+
+**SSE consumer helper (copy this into every test module that tests streaming views):**
+
+```python
+import asyncio, inspect
+
+def _collect_sse(response) -> str:
+    if hasattr(response, "streaming_content"):
+        content = response.streaming_content
+        if inspect.isasyncgen(content):
+            async def _drain() -> bytes:
+                parts: list[bytes] = []
+                async for chunk in content:
+                    parts.append(chunk if isinstance(chunk, bytes) else chunk.encode())
+                return b"".join(parts)
+            return asyncio.run(_drain()).decode()
+        return b"".join(content).decode()
+    return response.content.decode()
+```
+
+**Implementation plan checklist — every phase must include tests:**
+When writing an implementation plan (e.g. phases A/B/C/D), add a dedicated
+**"Tests"** phase at the end. The plan is not complete without it. Example:
+
+```
+Phase A — Models + migration
+Phase B — Service layer
+Phase C — Views + URLs
+Phase D — Frontend
+Phase E — Tests  ← REQUIRED: views integration + service unit tests
+```
+
+### Running tests
+
+```bash
+source .venv/bin/activate
+python -m pytest                          # full suite
+python -m pytest tests/crypto/ -v        # single app
+python -m pytest --tb=short -q           # compact output
 ```

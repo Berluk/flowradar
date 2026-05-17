@@ -33,6 +33,12 @@ const router = createRouter({
       component: () => import('../views/EarningsView.vue'),
       meta: { requiresAuth: true },
     },
+    {
+      path: '/crypto',
+      name: 'crypto',
+      component: () => import('../views/CryptoView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

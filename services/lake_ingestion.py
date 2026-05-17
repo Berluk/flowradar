@@ -98,7 +98,8 @@ async def stream_all_lakes(csv_path: str) -> AsyncGenerator[dict, None]:
         yield {"event": "integrity", "data": f"⚠️ Integrity checks error: {exc}"}
 
     main_count = whale_main_service.get_lake_session_count()
+    beta_count = whale_beta_service.get_lake_session_count()
     yield {
         "event": "done",
-        "data": f"✅ Lake updated. Main: {main_count}",
+        "data": f"✅ Lake updated. Main: {main_count} | Beta: {beta_count}",
     }

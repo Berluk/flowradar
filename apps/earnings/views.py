@@ -472,6 +472,15 @@ class EarningsChatCreateView(View):
         locale: str = body.get("locale", "en")
         if locale not in ("en", "pl"):
             locale = "en"
+        # Optional inline file attachments (base64-encoded, not persisted)
+        raw_files = body.get("files", [])
+        chat_files: list[dict] = [
+            f
+            for f in raw_files
+            if isinstance(f, dict)
+            and isinstance(f.get("media_type"), str)
+            and isinstance(f.get("data"), str)
+        ][:5]  # cap at 5 attachments per message
 
         # Load report
         try:
@@ -536,6 +545,7 @@ class EarningsChatCreateView(View):
                     message_history=message_history,
                     user_message=user_message_text,
                     locale=locale,
+                    files=chat_files if chat_files else None,
                 )
                 async for chunk in gen:
                     accumulated_chunks.append(chunk)

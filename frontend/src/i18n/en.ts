@@ -9,6 +9,7 @@ export const en = {
     logout: 'Log out', assistant: 'Assistant',
     margin: 'Margin Risk',
     earnings: 'Earnings',
+    crypto: 'Tokenization',
   },
   auth: {
     loginTitle: 'Sign in',
@@ -442,6 +443,17 @@ export const en = {
       addLegBtn: 'Add leg',
       legsAfterSave: 'Option legs can be added after saving the position (click +OPT in the table).',
     },
+  },
+  crypto: {
+    newSession: 'New session',
+    placeholder: 'Ask about RWA, regulation, institutional flows...',
+    refreshMarket: 'Refresh market data',
+    modelToggle: 'Model',
+    sessionList: 'Sessions',
+    contextUpdated: 'Context updated at {time}',
+    uploadFile: 'Upload document',
+    uploadedAs: 'Uploaded as context: {filename}',
+    emptyState: 'Start a new session to analyse the tokenization megatrend',
   },
   earnings: {
     title: 'Earnings Analyzer',

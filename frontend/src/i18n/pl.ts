@@ -10,6 +10,7 @@ export const pl = {
     assistant: 'Asystent',
     margin: 'Ryzyko Margin',
     earnings: 'Wyniki',
+    crypto: 'Tokenizacja',
   },
   auth: {
     loginTitle: 'Zaloguj się',
@@ -442,6 +443,17 @@ export const pl = {
       addLegBtn: 'Dodaj nogę',
       legsAfterSave: 'Nogi opcyjne można dodać po zapisaniu pozycji (kliknij +OPT w tabeli).',
     },
+  },
+  crypto: {
+    newSession: 'Nowa sesja',
+    placeholder: 'Zapytaj o RWA, regulacje, przepływy kapitału...',
+    refreshMarket: 'Odśwież dane rynkowe',
+    modelToggle: 'Model',
+    sessionList: 'Sesje',
+    contextUpdated: 'Kontekst zaktualizowany o {time}',
+    uploadFile: 'Wgraj dokument',
+    uploadedAs: 'Wgrano jako kontekst: {filename}',
+    emptyState: 'Rozpocznij nową sesję, aby analizować megatrend tokenizacji',
   },
   earnings: {
     title: 'Analizator Wyników',

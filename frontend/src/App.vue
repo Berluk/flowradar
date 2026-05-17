@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import {
   Activity,
+  Bitcoin,
   Bot,
   FileText,
   History,
@@ -103,6 +104,13 @@ const tabs = [
     path: "/earnings",
     icon: FileText,
     accent: "text-violet-400",
+  },
+  {
+    name: "crypto",
+    labelKey: "nav.crypto",
+    path: "/crypto",
+    icon: Bitcoin,
+    accent: "text-yellow-400",
   },
 ];
 

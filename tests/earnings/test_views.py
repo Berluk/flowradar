@@ -479,8 +479,7 @@ class TestChatView:
                 data={"message": "Why did revenue grow?"},
                 format="json",
             )
-
-        _collect_sse(response)
+            _collect_sse(response)
 
         session = EarningsChatSession.objects.get(report=report, user=user)
         messages = list(session.messages.order_by("created_at"))

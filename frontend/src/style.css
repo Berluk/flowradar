@@ -281,3 +281,29 @@
 .prose-earnings pre {
   @apply bg-gray-900/60 rounded-md p-3 overflow-x-auto text-xs font-mono mb-3 text-gray-300;
 }
+
+/* ── Crypto/RWA AI chat — markdown prose styles ─────────────────────────── */
+.prose-crypto h2 {
+  @apply text-yellow-300 text-sm font-semibold uppercase tracking-wide mt-5 mb-2 border-b border-gray-700/60 pb-1;
+}
+.prose-crypto h3 {
+  @apply text-gray-200 text-sm font-semibold mt-4 mb-1.5;
+}
+.prose-crypto p {
+  @apply text-gray-200 leading-relaxed mb-3;
+}
+.prose-crypto ul {
+  @apply list-disc list-inside space-y-1 mb-3 text-gray-300;
+}
+.prose-crypto li {
+  @apply text-sm leading-relaxed;
+}
+.prose-crypto strong {
+  @apply text-white font-semibold;
+}
+.prose-crypto code {
+  @apply bg-gray-700/60 rounded px-1 py-0.5 text-xs font-mono text-yellow-300;
+}
+.prose-crypto pre {
+  @apply bg-gray-900/60 rounded-md p-3 overflow-x-auto text-xs font-mono mb-3 text-gray-300;
+}

@@ -125,8 +125,8 @@ chain-oi-changes-YYYY-MM-DD.csv
     NEUTRAL_DP   — DP net CVD flat across lookback window
     NO_DATA      — ticker absent from DP lake
         ↓
-  POST /api/v1/swing/analyze/batch   → Gemini: Top 3-5 setups + macro read
-  POST /api/v1/swing/analyze/ticker  → Gemini: single-setup deep-dive
+  POST /api/swing/analyze/batch   → Claude: Top 3-5 setups + macro read
+  POST /api/swing/analyze/ticker  → Claude: single-setup deep-dive
 ```
 
 ### Qualification thresholds
@@ -160,7 +160,7 @@ dp_computed_net_cvd = sum(institutional_intraday_tiers) + sum(dp_cvd_block)
 
 Tickers absent from the lake receive `"confluence_status": "NO_DATA"` — they are **never dropped** (LEFT JOIN semantics).
 
-### AI analysis (Gemini 3.1 Pro)
+### AI analysis (Claude)
 
 The AI analyst role is **Senior Quantitative Options Strategist** with hard-coded rules:
 
@@ -171,22 +171,29 @@ The AI analyst role is **Senior Quantitative Options Strategist** with hard-code
 
 ---
 
-## 🤖 AI Interpretation (Gemini 3.1 Pro Preview)
+## 🤖 AI Layer (Claude / Anthropic)
 
-Both the Whale Pool and OI Swing pipelines use **Google Gemini 3.1 Pro Preview** (`models/gemini-3.1-pro-preview`) via the official `google-genai` SDK.
+All AI pipelines use the **Anthropic Claude API** via the official `anthropic` SDK.
 
 ### Setup
 
-1. Get a free API key at **https://aistudio.google.com/app/apikey**
+1. Get an API key at **https://console.anthropic.com**
 2. Add it to `.env` (repo root):
 
 ```env
-GEMINI_API_KEY=your_key_here
-# Optional — override model (default: models/gemini-3.1-pro-preview)
-# GEMINI_MODEL=models/gemini-2.5-pro
+ANTHROPIC_API_KEY=sk-ant-...
+# Optional — override default model
+# CLAUDE_MODEL=claude-sonnet-4-6
 ```
 
 3. Restart the backend: `./start.sh` or `make backend`
+
+### Models
+
+| Key | Model ID | Use case |
+|---|---|---|
+| `sonnet` | `claude-sonnet-4-6` | Default — fast, high quality |
+| `opus` | `claude-opus-4-6` | Deep analysis, complex reads |
 
 ### Whale Pool interpretation
 
@@ -196,11 +203,10 @@ whale_pool_feed.py stdout + summary_json
   Only signal-rich lines kept:
   BLOCK TRADE · REGIME · VWAP · ANOMALY · WHALE
   ACCUMULATION · DISTRIBUTION · DARK POOL · PREMIUM
-  Large-number lines (≥5 digits) · Emoji summary lines
         ↓
   POST /api/ai/interpret  (Django/DRF)
         ↓
-  Gemini 3.1 Pro (system prompt: Senior Dark Pool Analyst)
+  Claude (system prompt: Senior Dark Pool Analyst)
         ↓
   SSE stream → AiPanel.vue  (rendered Markdown)
         ↓
@@ -212,19 +218,19 @@ whale_pool_feed.py stdout + summary_json
 ```
 chain-oi-changes CSV
         ↓
-  POST /api/v1/swing/scan → JSON (setups + scan_summary)
+  POST /api/swing/scan → JSON (setups + scan_summary)
         ↓
-  POST /api/v1/swing/analyze/batch
-  → Gemini 3.1 Pro: Top 3-5 setups · macro sentiment read · red flags
+  POST /api/swing/analyze/batch
+  → Claude: Top 3-5 setups · macro sentiment read · red flags
   SSE stream → batch AI panel (Markdown)
         ↓
-  Click row → POST /api/v1/swing/analyze/ticker
-  → Gemini 3.1 Pro: deep-dive for single setup
+  Click row → POST /api/swing/analyze/ticker
+  → Claude: deep-dive for single setup
   SSE stream → slide-over drawer (Markdown)
 ```
 
-**Why two separate Gemini services?**
-`gemini_service.py` and `gemini_oi_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded, replaced, or temperature-tuned independently.
+**Why two separate services?**
+`gemini_service.py` and `gemini_oi_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded or temperature-tuned independently.
 
 ### Language toggle (EN / PL)
 
@@ -254,40 +260,50 @@ flowradar/
 ├── oi_swing_scanner.py             ← OI anomaly scanner (2–14 DTE, two-tier)
 ├── oi_confluence_service.py        ← LEFT JOIN enrichment with DP lake
 ├── lake_integrity.py               ← integrity checker (runs after every upload)
-├── bulk_udpate_db_data.py          ← bulk CSV import
-├── cleanup_charts.py               ← old chart cleanup
+├── manage.py                       ← Django entry point
 ├── Makefile                        ← command shortcuts
 ├── pytest.ini                      ← test configuration
+├── pyproject.toml                  ← all deps (uv) · runtime + dev groups
 │
 ├── dark_pool_feed/                 ← raw DP CSVs (dp-eod-report-YYYY-MM-DD.csv)
 ├── chain_oi_feed/                  ← OI chain CSVs (chain-oi-changes-YYYY-MM-DD.csv)
 ├── charts_whale/                   ← main charts
-├── charts_whale_legacy/
 ├── charts_whale_beta/
 ├── backups/                        ← automatic lake backups
 │
-├── backend/
-│   ├── main.py                     ← FastAPI app entry point (⚠️ deprecated — migration in progress)
-│   ├── .env                        ← secrets (GEMINI_API_KEY etc.) — never commit
-│   ├── routers/
-│   │   ├── analysis.py             ← SSE: whale pool main
-│   │   ├── analysis_beta.py        ← SSE: beta engine
-│   │   ├── ai_analysis.py          ← POST /api/ai/interpret · PATCH /api/ai/save
-│   │   ├── oi_swing.py             ← POST /api/v1/swing/scan|analyze/*
-│   │   ├── lake.py                 ← universal lake upload (all 3 lakes)
-│   │   ├── lake_beta.py
-│   │   ├── history.py
-│   │   └── market_quotes.py
-│   ├── services/
-│   │   ├── whale_main_service.py
-│   │   ├── whale_legacy_service.py
-│   │   ├── whale_beta_service.py
-│   │   ├── gemini_service.py       ← Gemini 3.1 Pro · Whale Pool analyst
-│   │   ├── gemini_oi_service.py    ← Gemini 3.1 Pro · Options Strategist
-│   │   ├── lake_ingestion.py       ← stream_all_lakes() — upload invariant
-│   │   └── market_quotes_service.py
-│   └── models/
-│       └── analysis_run.py         ← SQLAlchemy model (ai_interpretation col)
+├── apps/                           ← Django apps — all backend logic
+│   ├── accounts/                   ← user model · allauth · simplejwt
+│   ├── analysis/                   ← AnalysisRun · AnalysisFeedback · SSE analysis
+│   ├── lake/                       ← CSV upload · lake status (3-lake invariant)
+│   ├── market/                     ← market quotes
+│   ├── ai/                         ← Claude dark pool interpretation (SSE)
+│   ├── oi_swing/                   ← OI scanner endpoints
+│   ├── assistant/                  ← PortfolioPosition · ChatSession · SSE chat
+│   ├── earnings/                   ← earnings analyzer + document parsing
+│   ├── margin/                     ← margin risk calculator
+│   ├── watchlist/                  ← user watchlist (persisted)
+│   ├── crypto/                     ← RWA/tokenization assistant (SSE chat + file upload)
+│   └── billing/                    ← dj-stripe · SubscriptionPlan (Phase 4)
+│
+├── services/                       ← framework-agnostic service layer
+│   ├── lake_ingestion.py           ← stream_all_lakes() — upload invariant
+│   ├── whale_main_service.py
+│   ├── whale_legacy_service.py
+│   ├── whale_beta_service.py
+│   ├── gemini_service.py           ← Claude · Whale Pool dark pool analyst
+│   ├── gemini_oi_service.py        ← Claude · Options Strategist
+│   ├── portfolio_assistant_service.py ← Claude · portfolio context + multi-turn
+│   ├── crypto_data_service.py      ← CoinGecko · DefiLlama · Fear&Greed index
+│   ├── crypto_assistant_service.py ← Claude · RWA/tokenization thematic chat
+│   └── market_quotes_service.py
+│
+├── flowradar/                      ← Django project config
+│   ├── settings/
+│   │   ├── base.py
+│   │   ├── development.py
+│   │   └── production.py
+│   ├── urls.py                     ← root URL conf (/api/* prefixes)
+│   └── asgi.py                     ← ASGI entry point (uvicorn)
 │
 ├── frontend/src/
 │   ├── views/
@@ -296,28 +312,41 @@ flowradar/
 │   │   ├── LegacyView.vue
 │   │   ├── HistoryView.vue
 │   │   ├── GuideView.vue
-│   │   └── SwingView.vue           ← OI Swing Scanner (upload · table · drawer)
+│   │   ├── SwingView.vue           ← OI Swing Scanner (upload · table · drawer)
+│   │   ├── LoginView.vue
+│   │   ├── RegisterView.vue
+│   │   ├── AssistantView.vue       ← Portfolio Assistant (chat + portfolio manager)
+│   │   ├── EarningsView.vue        ← Earnings Analyzer
+│   │   ├── MarginView.vue          ← Margin Risk Calculator
+│   │   └── CryptoView.vue          ← RWA/Tokenization Assistant
 │   ├── stores/
 │   │   ├── analysisStore.ts
 │   │   ├── betaStore.ts
 │   │   ├── marketQuotesStore.ts
 │   │   ├── watchlistStore.ts
-│   │   └── swingStore.ts           ← scan state · batch AI · drawer · ticker AI
+│   │   ├── swingStore.ts
+│   │   ├── authStore.ts
+│   │   ├── assistantStore.ts
+│   │   ├── earningsStore.ts
+│   │   ├── marginStore.ts
+│   │   └── cryptoStore.ts          ← sessions · messages · market context · SSE
 │   ├── components/
 │   │   ├── AiPanel.vue             ← Whale Pool AI panel
 │   │   ├── CsvUpload.vue
 │   │   ├── LiveTerminal.vue
+│   │   ├── ChatPanel.vue           ← Portfolio Assistant chat
+│   │   ├── CryptoChatPanel.vue     ← RWA Tokenization chat + file upload
 │   │   └── …
 │   ├── composables/
 │   │   ├── useSSE.ts
+│   │   ├── useAuth.ts
 │   │   └── useMoodColor.ts
 │   └── i18n/
-│       ├── en.ts                   ← includes swing.* keys
+│       ├── en.ts
 │       └── pl.ts
 │
 ├── tests/
 │   ├── conftest.py                 ← shared DP CSV fixtures
-│   ├── test_gemini_service.py      ← 24 tests · Whale Pool AI service
 │   ├── main/
 │   │   └── test_whale_pool_feed.py      ← 65 tests · main engine
 │   ├── legacy/
@@ -328,14 +357,15 @@ flowradar/
 │   │   └── test_lake_data_quality.py
 │   └── swing/
 │       ├── conftest.py             ← OI CSV fixtures · minimal lake fixture
-│       ├── test_oi_swing_scanner.py     ← 64 tests · scanner pipeline
-│       ├── test_oi_confluence_service.py ← 42 tests · LEFT JOIN + confluence
-│       ├── test_gemini_oi_service.py    ← 25 tests · OI AI service
-│       └── test_oi_swing_router.py      ← 22 tests · HTTP contract (3 endpoints)
+│       ├── test_oi_swing_scanner.py
+│       ├── test_oi_confluence_service.py
+│       ├── test_gemini_oi_service.py
+│       └── test_oi_swing_router.py
 │
 └── scripts/
     ├── fix_phantom_date.py         ← remove phantom dates (dry-run / --apply)
-    └── sync_legacy_lake.py         ← sync legacy lake from dark_pool_feed/
+    ├── sync_legacy_lake.py         ← sync legacy lake from dark_pool_feed/
+    └── migrate_sqlite_to_pg.py     ← one-time SQLite → PostgreSQL migration
 ```
 
 ---
@@ -373,11 +403,11 @@ Or directly via API:
 
 ```bash
 # Scan and get JSON
-curl -X POST http://localhost:8000/api/v1/swing/scan \
+curl -X POST http://localhost:8000/api/swing/scan \
   -F "file=@chain_oi_feed/chain-oi-changes-2026-03-16.csv"
 
 # Batch AI overview (SSE)
-curl -X POST http://localhost:8000/api/v1/swing/analyze/batch \
+curl -X POST http://localhost:8000/api/swing/analyze/batch \
   -H "Content-Type: application/json" \
   -d '{"setups": [...], "locale": "en"}'
 ```
@@ -458,6 +488,55 @@ ANTHROPIC_API_KEY=sk-ant-...
 |---|---|---|
 | `sonnet` | `claude-sonnet-4-6` | Default — fast, high quality |
 | `opus` | `claude-opus-4-6` | Deep analysis, complex multi-ticker reads |
+
+---
+
+## 🪙 RWA / Tokenization Assistant
+
+A thematic AI analyst focused on Real-World Asset tokenization — BUIDL, Ondo, Centrifuge, Maple, MANTRA, Superstate, and the broader institutional DeFi infrastructure.
+
+### Market context (live, injected at session start)
+
+| Source | Data |
+|---|---|
+| **CoinGecko** | Prices, market cap, 24h volume for 7 tracked RWA tokens |
+| **DefiLlama** | TVL for 7 RWA protocols (Ondo, Centrifuge, Superstate, Maple, BUIDL, Franklin OnChain, Securitize) |
+| **Alternative.me** | Crypto Fear & Greed index |
+
+All three sources are fetched concurrently at session creation and stored in `market_snapshot` (JSONField). The AI receives this data as a formatted block in its system prompt.
+
+### Pipeline
+
+```
+User creates session → fetch CoinGecko + DefiLlama + F&G (concurrent)
+        ↓
+  market_snapshot saved to CryptoSession
+        ↓
+  User message → POST /api/crypto/sessions/<pk>/chat/
+        ↓
+  Build message history (last 50 turns)
+  Inject market context block into system prompt
+        ↓
+  Claude SSE stream → CryptoChatPanel.vue (Markdown)
+        ↓
+  assistant message persisted → CryptoMessage
+  session auto-titled from first user message
+```
+
+### File upload
+
+Documents can be uploaded as conversation context (`POST /api/crypto/sessions/<pk>/upload/`):
+- Supported: `.pdf`, `.txt`, `.docx`, `.md` (max 20 MB)
+- Text extracted and injected as a `=== DOCUMENT: filename ===` message in the conversation
+- Paperclip icon in `CryptoChatPanel.vue`
+
+### Knowledge scope (system prompt)
+
+- Infrastructure: CCIP, LayerZero, ERC-3643, Chainlink PoR
+- Protocols: Ondo, Centrifuge, Maple, MANTRA, Superstate, Realio
+- Institutional: BlackRock BUIDL, Franklin OnChain, JPMorgan Onyx, Fidelity
+- Regulation: MiCA, SAB 121, Basel III crypto rules, IOSCO principles
+- Hard constraints: **no price targets, no TA, no allocation %**
 
 ---
 

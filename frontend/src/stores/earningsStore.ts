@@ -71,6 +71,9 @@ export const useEarningsStore = defineStore('earnings', () => {
     const isChatStreaming = ref(false)
     const streamBuffer = ref('')
     const chatBuffer = ref('')
+
+    // Non-reactive — only used to cancel in-flight chat requests
+    let _chatAbortController: AbortController | null = null
     const currentSession = ref<EarningsChatSession | null>(null)
     const chatMessages = ref<EarningsChatMessage[]>([])
     const error = ref<string | null>(null)
@@ -239,6 +242,15 @@ export const useEarningsStore = defineStore('earnings', () => {
         chatMessages.value = []
     }
 
+    function openReportInAnalyzer(report: EarningsReport): void {
+        selectedReport.value = report
+        streamBuffer.value = ''
+        chatBuffer.value = ''
+        currentSession.value = null
+        chatMessages.value = []
+        error.value = null
+    }
+
     async function fetchChatSessions(reportId: number): Promise<void> {
         error.value = null
         try {
@@ -259,10 +271,16 @@ export const useEarningsStore = defineStore('earnings', () => {
         }
     }
 
-    async function sendChatMessage(reportId: number, message: string, locale: string = 'en'): Promise<void> {
+    async function sendChatMessage(
+        reportId: number,
+        message: string,
+        locale: string = 'en',
+        files?: { name: string; media_type: string; data: string }[],
+    ): Promise<void> {
         error.value = null
         isChatStreaming.value = true
         chatBuffer.value = ''
+        _chatAbortController = new AbortController()
 
         // Optimistic user message
         chatMessages.value.push({
@@ -279,7 +297,8 @@ export const useEarningsStore = defineStore('earnings', () => {
                     ...authHeaders(),
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ message, locale }),
+                body: JSON.stringify({ message, locale, ...(files?.length ? { files } : {}) }),
+                signal: _chatAbortController?.signal,
             })
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}))
@@ -321,11 +340,20 @@ export const useEarningsStore = defineStore('earnings', () => {
             // Sync local messages with real DB records (replaces optimistic fake IDs)
             await fetchChatSessions(reportId)
         } catch (err) {
-            error.value = err instanceof Error ? err.message : String(err)
+            if (err instanceof DOMException && err.name === 'AbortError') {
+                // User-initiated abort — not an error
+            } else {
+                error.value = err instanceof Error ? err.message : String(err)
+            }
         } finally {
             isChatStreaming.value = false
             chatBuffer.value = ''
+            _chatAbortController = null
         }
+    }
+
+    function abortChatStream(): void {
+        _chatAbortController?.abort()
     }
 
     async function deleteSession(sessionId: number): Promise<boolean> {
@@ -367,8 +395,10 @@ export const useEarningsStore = defineStore('earnings', () => {
         streamAnalysis,
         fetchAnalysis,
         selectReport,
+        openReportInAnalyzer,
         fetchChatSessions,
         sendChatMessage,
+        abortChatStream,
         deleteSession,
     }
 })

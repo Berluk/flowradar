@@ -72,7 +72,8 @@ export const useCryptoStore = defineStore('crypto', () => {
     const messages = ref<CryptoMessage[]>([])
     const isStreaming = ref(false)
     const streamingContent = ref('')
-    const marketContext = ref<CryptoMarketContext | null>(null)
+    // Non-reactive — only used to cancel in-flight requests
+    let _chatAbortController: AbortController | null = null    const marketContext = ref<CryptoMarketContext | null>(null)
     const marketContextUpdatedAt = ref<string | null>(null)
     const isLoadingMarket = ref(false)
     const selectedModel = ref<ModelKey>('sonnet')
@@ -164,6 +165,7 @@ export const useCryptoStore = defineStore('crypto', () => {
         error.value = null
         isStreaming.value = true
         streamingContent.value = ''
+        _chatAbortController = new AbortController()
 
         // Optimistically add user message to UI
         const optimisticUser: CryptoMessage = {
@@ -187,6 +189,7 @@ export const useCryptoStore = defineStore('crypto', () => {
                     model: selectedModel.value,
                     locale,
                 }),
+                signal: _chatAbortController?.signal,
             })
 
             if (!res.ok) throw new Error(`Chat request failed: ${res.status}`)
@@ -239,13 +242,22 @@ export const useCryptoStore = defineStore('crypto', () => {
             }
 
         } catch (err) {
-            error.value = err instanceof Error ? err.message : String(err)
-            // Remove optimistic user message on error
-            messages.value = messages.value.filter(m => m.id !== optimisticUser.id)
+            if (err instanceof DOMException && err.name === 'AbortError') {
+                // User-initiated abort — not an error
+            } else {
+                error.value = err instanceof Error ? err.message : String(err)
+                // Remove optimistic user message on error
+                messages.value = messages.value.filter(m => m.id !== optimisticUser.id)
+            }
         } finally {
             isStreaming.value = false
             streamingContent.value = ''
+            _chatAbortController = null
         }
+    }
+
+    function abortChatStream(): void {
+        _chatAbortController?.abort()
     }
 
     async function fetchMarketContext(): Promise<void> {
@@ -313,6 +325,7 @@ export const useCryptoStore = defineStore('crypto', () => {
         selectSession,
         deleteSession,
         sendMessage,
+        abortChatStream,
         fetchMarketContext,
         uploadFile,
     }

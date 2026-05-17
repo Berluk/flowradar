@@ -30,6 +30,25 @@ independently. As a result, bugs fixed in one panel never propagated to the othe
 | `{breaks: true, gfm: true}` options | ✅ has | ❌ missing | ❌ missing |
 | Auto-resize textarea on input | ❌ missing | ✅ has | ❌ missing |
 | Animated streaming cursor | ✅ on last msg | ❌ no cursor | ❌ no cursor |
+| File upload support | ✅ full (paperclip + drag-drop + clipboard) | ✅ paperclip → `store.uploadFile` | ❌ **missing entirely** |
+
+### File upload gap — `EarningsChatPanel` (added 2026-05-17)
+
+`EarningsChatPanel` has no way to attach additional documents to a chat message.
+Added in Phase 3, Step 7 below — using the same **base64 inline** approach as the
+Portfolio Assistant (no new backend model required):
+
+**Backend changes (Step 7b):**
+- `apps/earnings/views.py` — `EarningsChatStreamView`: accept optional `files` list
+  (`[{name, media_type, data}]`) in request body; pass to Claude alongside the message
+- No new migration needed — files are not persisted, sent inline with each request
+
+**Frontend changes (Step 7 / Phase 3):**
+- `earningsStore.ts` — `sendChatMessage` signature extended: `files?: Attachment[]`
+- `EarningsChatPanel.vue` wrapper — `Slot input-actions`: paperclip button (base64 encode,
+  store in local `pendingAttachments` ref, cleared after send); `Slot input-prefix`:
+  attachment chips
+- Allowed types: same as Portfolio Assistant (`ALLOWED_ATTACHMENT_TYPES` from `assistantStore`)
 
 ---
 

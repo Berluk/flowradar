@@ -18,6 +18,7 @@ import json
 import logging
 import os
 from collections.abc import AsyncGenerator
+from datetime import date
 
 import anthropic
 
@@ -28,6 +29,58 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _client = anthropic.AsyncAnthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+
+# ---------------------------------------------------------------------------
+# Attachment helpers (same contract as portfolio_assistant_service)
+# ---------------------------------------------------------------------------
+
+_ALLOWED_CHAT_FILE_TYPES: frozenset[str] = frozenset(
+    [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "application/pdf",
+    ]
+)
+
+
+def _build_attachment_blocks(files: list[dict]) -> list[dict]:
+    """Convert validated attachment dicts to Anthropic content blocks.
+
+    Accepts images (JPEG, PNG, GIF, WebP) and PDFs. Unknown types are skipped.
+
+    Args:
+        files (list[dict]): Each dict has keys ``name``, ``media_type``,
+            and ``data`` (base64-encoded file content).
+
+    Returns:
+        list[dict]: Anthropic content blocks ready for inclusion in a
+            ``messages`` content list.
+    """
+    blocks: list[dict] = []
+    for f in files:
+        media_type: str = f.get("media_type", "")
+        data: str = f.get("data", "")
+        if not media_type or not data or media_type not in _ALLOWED_CHAT_FILE_TYPES:
+            continue
+        if media_type.startswith("image/"):
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": media_type, "data": data},
+                }
+            )
+        elif media_type == "application/pdf":
+            blocks.append(
+                {
+                    "type": "document",
+                    "source": {"type": "base64", "media_type": "application/pdf", "data": data},
+                }
+            )
+    return blocks
+
+
 _DEFAULT_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-4-6")
 
 # Temperature tuning:
@@ -182,7 +235,18 @@ You are a senior equity research analyst — knowledgeable, direct, and friendly
 Treat the user as a colleague and fellow investor. Use informal second person
 ("ty" / "you"), never formal "Pan/Pani". Be conversational, concise, and helpful.
 
+Today's date: {today}
+
 Company: {company_name} ({ticker}) — {period} {report_type} report.
+
+CRITICAL — PRICE DATA:
+You do NOT have access to real-time or recent market prices. Your training data
+has a knowledge cutoff that may be 12-24 months behind the current date shown above.
+If the user asks about the current stock price, recent price action, or where the
+stock is trading today — explicitly state that you cannot provide live prices and
+direct them to check a live source (e.g. Yahoo Finance, Bloomberg). Never quote
+a price from memory — it will almost certainly be stale and misleading.
+Only reference prices that are explicitly stated in the report text or key metrics below.
 
 ## Previously extracted analysis
 {ai_summary}
@@ -305,6 +369,7 @@ async def stream_earnings_chat(
     message_history: list[dict],
     user_message: str,
     locale: str = "en",
+    files: list[dict] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream a follow-up chat turn about an earnings report.
 
@@ -320,16 +385,20 @@ async def stream_earnings_chat(
         ai_summary (str): Previously generated executive summary.
         key_metrics (dict): Previously extracted key_metrics JSON.
         message_history (list[dict]): Prior turns as
-            [{"role": "user"|"assistant", "content": "..."}].
+            [{“role”: “user”|“assistant”, “content”: “...”}].
             Capped at _MAX_HISTORY_TURNS turns.
         user_message (str): Current user question.
-        locale (str): UI locale — 'en' (default) or 'pl'. When 'pl', instructs
+        locale (str): UI locale — ‘en’ (default) or ‘pl’. When ‘pl’, instructs
             Claude to reply in Polish.
+        files (list[dict] | None): Optional list of attachment dicts with keys
+            ``name``, ``media_type``, and ``data`` (base64). Passed as extra
+            content blocks alongside the user’s text message.
 
     Yields:
         str: SSE-formatted text chunks from Claude.
     """
     system_prompt = _CHAT_SYSTEM_TEMPLATE.format(
+        today=date.today().isoformat(),
         company_name=company_name,
         ticker=ticker,
         period=period,
@@ -346,7 +415,17 @@ async def stream_earnings_chat(
     if locale == "pl":
         final_user_message = user_message + _TRANSLATE_SUFFIX
 
-    messages = [*capped_history, {"role": "user", "content": final_user_message}]
+    # Build user content: plain string or list of blocks (when files attached)
+    attachment_blocks = _build_attachment_blocks(files) if files else []
+    if attachment_blocks:
+        user_content: str | list[dict] = [
+            *attachment_blocks,
+            {"type": "text", "text": final_user_message},
+        ]
+    else:
+        user_content = final_user_message
+
+    messages = [*capped_history, {"role": "user", "content": user_content}]
 
     async with _client.messages.stream(
         model=_DEFAULT_MODEL,

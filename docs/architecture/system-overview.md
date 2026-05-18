@@ -1,178 +1,190 @@
 # FlowRadar — System Architecture Overview
 
-Last updated: 2026-03-20
-Migration status: **Pre-migration** (FastAPI stack active)
+**Last updated:** 2026-05-18
+**Migration status:** ✅ Complete — Django 5 + DRF + PostgreSQL (Phases 0–3 done)
 
 ---
 
-## Current Architecture (As-Is)
+## Current Architecture
 
 ```
-╔══════════════════════════════════════════════════════════════════════╗
-║  FRONTEND  — Vue 3 + TypeScript + Tailwind  (Vite, port 5173)        ║
-║                                                                      ║
-║  Views: MainView, LegacyView, BetaView, HistoryView, SwingView       ║
-║  Stores: analysisStore, betaStore, marketQuotesStore, swingStore,    ║
-║          watchlistStore                                               ║
-║  Composables: useSSE.ts (EventSource), useMoodColor.ts               ║
-║  i18n: en.ts + pl.ts                                                 ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  HTTP fetch + EventSource (SSE)
-                   ║  prefix: /api/*
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  BACKEND  — FastAPI 0.115  (Uvicorn, port 8000)                      ║
-║                                                                      ║
-║  routers/                                                            ║
-║  ├── analysis.py        GET /api/analysis/stream          [SSE]      ║
-║  ├── analysis_beta.py   GET /api/analysis/beta/stream     [SSE]      ║
-║  ├── lake.py            POST /api/lake/upload/*           [SSE]      ║
-║  ├── lake_beta.py       POST /api/lake/beta/upload        [SSE]      ║
-║  ├── history.py         GET|DELETE /api/history/*                    ║
-║  ├── market_quotes.py   GET /api/market-quotes                       ║
-║  ├── ai_analysis.py     POST /api/ai/interpret            [SSE]      ║
-║  └── oi_swing.py        /api/v1/swing/*          [partial SSE]       ║
-║                                                                      ║
-║  services/                                                           ║
-║  ├── whale_main_service.py    (stdout-capture wrapper)               ║
-║  ├── whale_legacy_service.py  (stdout-capture wrapper)               ║
-║  ├── whale_beta_service.py    (stdout-capture wrapper)               ║
-║  ├── lake_ingestion.py        (stream_all_lakes)                     ║
-║  ├── gemini_service.py                                               ║
-║  ├── gemini_oi_service.py                                            ║
-║  └── market_quotes_service.py                                        ║
-║                                                                      ║
-║  db/ → SQLite (whale_history.db)  ←── SQLAlchemy 2.0                 ║
-║  models/ → AnalysisRun                                               ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  Python import (direct)
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  CORE ALGORITHMS  — Framework-agnostic Python (repo root)            ║
-║                                                                      ║
-║  whale_pool_feed.py        (906 lines)  — main CVD engine            ║
-║  whale_pool_feed_beta.py  (1123 lines)  — beta CVD + audit           ║
-║  whale_pool_feed_legacy.py (340 lines)  — legacy weighted CVD        ║
-║  oi_swing_scanner.py       (843 lines)  — OI anomaly scanner         ║
-║  oi_confluence_service.py  (739 lines)  — DP context enrichment      ║
-║  opex_calendar.py          (302 lines)  — OpEx date utilities        ║
-║  lake_integrity.py         (168 lines)  — integrity checks           ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  Polars read/write
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  DATA STORAGE                                                        ║
-║                                                                      ║
-║  Parquet Lakes (repo root):                                          ║
-║  ├── whale_pool_lake.parquet          (main)                         ║
-║  ├── whale_pool_lake_legacy.parquet   (legacy)                       ║
-║  └── whale_pool_lake_beta.parquet     (beta)                         ║
-║                                                                      ║
-║  SQLite:  whale_history.db  (AnalysisRun metadata only)              ║
-║                                                                      ║
-║  CSV Source:  dark_pool_feed/dp-eod-report-YYYY-MM-DD.csv            ║
-╚══════════════════════════════════════════════════════════════════════╝
-```
-
----
-
-## Target Architecture (To-Be, post-migration)
-
-```
-╔══════════════════════════════════════════════════════════════════════╗
-║  FRONTEND  — Vue 3 + TypeScript + Tailwind  (Vite, port 5173)        ║
-║                                                                      ║
-║  NEW: authStore.ts  (JWT token, user state)                          ║
-║  NEW: LoginView.vue, RegisterView.vue                                ║
-║  NEW: useAuth.ts  (token lifecycle, 401 handling)                    ║
-║  UPD: router/index.ts  (auth guards on protected routes)             ║
-║  UPD: all stores  (Authorization: Bearer header on API calls)        ║
-║  UPD: useSSE.ts  (cookie or URL-token auth for EventSource)          ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  HTTP fetch + EventSource (SSE)
-                   ║  prefix: /api/*  (UNCHANGED — zero URL changes in FE)
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  BACKEND  — Django 5 + DRF  (Uvicorn ASGI, port 8000)                ║
-║                                                                      ║
-║  /admin/*         Django Admin (users, plans, billing, run history)  ║
-║  /api/auth/*      django-allauth + simplejwt                         ║
-║  /api/billing/*   dj-stripe (webhook, subscription status)           ║
-║  /api/*           DRF APIViews + async StreamingHttpResponse (SSE)   ║
-║                                                                      ║
-║  apps/                                                               ║
-║  ├── accounts/    User model, allauth, JWT                           ║
-║  ├── billing/     SubscriptionPlan, dj-stripe, Stripe webhooks       ║
-║  ├── analysis/    AnalysisRun, SSE analysis + history endpoints      ║
-║  ├── lake/        CSV upload + lake status                           ║
-║  ├── market/      market quotes                                      ║
-║  ├── ai/          Gemini SSE endpoints                               ║
-║  └── oi_swing/    OI scanner endpoints                               ║
-║                                                                      ║
-║  services/  (moved from backend/services/ — logic unchanged)         ║
-║  ├── whale_main_service.py    (stdout-capture wrapper — unchanged)   ║
-║  ├── whale_legacy_service.py                                         ║
-║  ├── whale_beta_service.py                                           ║
-║  ├── lake_ingestion.py        (stream_all_lakes — unchanged)         ║
-║  ├── gemini_service.py                                               ║
-║  ├── gemini_oi_service.py                                            ║
-║  └── market_quotes_service.py                                        ║
-║                                                                      ║
-║  Celery worker  (Redis broker — webhook + background tasks)          ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  Python import (direct — unchanged)
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  CORE ALGORITHMS  — UNCHANGED                                        ║
-║  whale_pool_feed.py / _beta.py / _legacy.py                          ║
-║  oi_swing_scanner.py / oi_confluence_service.py                      ║
-║  opex_calendar.py / lake_integrity.py                                ║
-╚══════════════════╦═══════════════════════════════════════════════════╝
-                   ║  Polars read/write (unchanged)
-╔══════════════════╩═══════════════════════════════════════════════════╗
-║  DATA STORAGE                                                        ║
-║                                                                      ║
-║  Parquet Lakes — UNCHANGED                                           ║
-║  ├── whale_pool_lake.parquet                                         ║
-║  ├── whale_pool_lake_legacy.parquet                                  ║
-║  └── whale_pool_lake_beta.parquet                                    ║
-║                                                                      ║
-║  PostgreSQL 16+  (replaces SQLite)                                   ║
-║  ├── accounts_user            (User + auth)                          ║
-║  ├── analysis_analysisrun     (migrated from whale_history.db)       ║
-║  ├── billing_subscriptionplan                                        ║
-║  └── djstripe_*               (Stripe model sync)                    ║
-║                                                                      ║
-║  Redis  (Celery broker)                                              ║
-║  CSV Source — UNCHANGED                                              ║
-╚══════════════════════════════════════════════════════════════════════╝
+╔══════════════════════════════════════════════════════════════════════════╗
+║  FRONTEND  — Vue 3 + TypeScript + Tailwind  (Vite, port 5173)            ║
+║                                                                          ║
+║  Views:                                                                  ║
+║  ├── MainView, LegacyView, BetaView, HistoryView, GuideView              ║
+║  ├── SwingView, AssistantView, EarningsView, MarginView                  ║
+║  ├── ChatHistoryView, CryptoView                                         ║
+║  └── LoginView, RegisterView                                             ║
+║                                                                          ║
+║  Stores (Pinia):                                                         ║
+║  ├── analysisStore, betaStore, marketQuotesStore, swingStore             ║
+║  ├── watchlistStore, dataReadinessStore                                  ║
+║  └── authStore, assistantStore, earningsStore, marginStore, cryptoStore  ║
+║                                                                          ║
+║  Composables: useSSE.ts, useMoodColor.ts, useAuth.ts                     ║
+║  i18n: en.ts + pl.ts                                                     ║
+╚══════════════════════╦═══════════════════════════════════════════════════╝
+                       ║  HTTP fetch + EventSource (SSE)
+                       ║  prefix: /api/*   Auth: Authorization: Bearer <JWT>
+╔══════════════════════╩═══════════════════════════════════════════════════╗
+║  BACKEND  — Django 5 + DRF  (Uvicorn ASGI, port 8000)                    ║
+║                                                                          ║
+║  /admin/         Django Admin                                            ║
+║  /api/auth/*     django-allauth + djangorestframework-simplejwt (JWT)    ║
+║  /api/*          DRF APIViews + async StreamingHttpResponse (SSE)        ║
+║                                                                          ║
+║  apps/                                                                   ║
+║  ├── accounts/   User model, allauth, JWT register/login/refresh/me      ║
+║  ├── analysis/   AnalysisRun, AnalysisFeedback, SSE streams, history     ║
+║  ├── lake/       CSV upload (→ 3 lakes), lake status, data readiness     ║
+║  ├── market/     market quotes, volume profile                           ║
+║  ├── ai/         Claude dark pool interpretation (SSE)                   ║
+║  ├── oi_swing/   OI anomaly scanner + Claude AI analysis (SSE)           ║
+║  ├── assistant/  Portfolio Assistant — Claude chat (SSE), positions,     ║
+║  │               option legs, chat sessions, message rating              ║
+║  ├── earnings/   Earnings report ingest + Claude analysis (SSE) + chat   ║
+║  ├── margin/     Margin account, positions, stress-test                  ║
+║  ├── watchlist/  Per-user ticker list (DB-persisted)                     ║
+║  ├── crypto/     RWA/tokenization assistant — Claude chat (SSE),         ║
+║  │               file upload, session management                         ║
+║  └── billing/    dj-stripe, SubscriptionPlan  ← PLANNED (Phase 4)       ║
+║                                                                          ║
+║  services/  (framework-agnostic service layer)                           ║
+║  ├── lake_ingestion.py              stream_all_lakes() — upload invariant ║
+║  ├── whale_main_service.py          stdout-capture wrapper               ║
+║  ├── whale_legacy_service.py                                             ║
+║  ├── whale_beta_service.py                                               ║
+║  ├── gemini_service.py              Claude dark pool analysis            ║
+║  ├── gemini_oi_service.py           Claude OI swing analysis             ║
+║  ├── portfolio_assistant_service.py Claude portfolio assistant           ║
+║  ├── crypto_assistant_service.py    Claude RWA/crypto assistant          ║
+║  └── market_quotes_service.py       yfinance + volume profile            ║
+║                                                                          ║
+║  Celery + Redis  ← PLANNED (Phase 4, for Stripe webhooks)               ║
+╚══════════════════════╦═══════════════════════════════════════════════════╝
+                       ║  Python import (direct)
+╔══════════════════════╩═══════════════════════════════════════════════════╗
+║  CORE ALGORITHMS  — Framework-agnostic Python (repo root)                ║
+║                                                                          ║
+║  whale_pool_feed.py        — main CVD engine (tiered schema)             ║
+║  whale_pool_feed_beta.py   — beta CVD + audit                            ║
+║  whale_pool_feed_legacy.py — legacy weighted CVD                         ║
+║  oi_swing_scanner.py       — OI anomaly scanner                          ║
+║  oi_confluence_service.py  — dark pool context enrichment for OI         ║
+║  opex_calendar.py          — OpEx date utilities                         ║
+║  lake_integrity.py         — integrity checks (runs after every upload)  ║
+╚══════════════════════╦═══════════════════════════════════════════════════╝
+                       ║  Polars read/write
+╔══════════════════════╩═══════════════════════════════════════════════════╗
+║  DATA STORAGE                                                            ║
+║                                                                          ║
+║  Parquet Lakes (repo root):                                              ║
+║  ├── whale_pool_lake.parquet          (main — tiered CVD)                ║
+║  ├── whale_pool_lake_legacy.parquet   (legacy weighted CVD)              ║
+║  └── whale_pool_lake_beta.parquet     (beta / experimental)              ║
+║                                                                          ║
+║  PostgreSQL 16+  (flowradar_dev)                                         ║
+║  ├── accounts_customuser              User + auth                        ║
+║  ├── analysis_analysisrun             per-user analysis run history      ║
+║  ├── analysis_analysisfeedback        regime feedback + forward returns  ║
+║  ├── assistant_portfolioposition      user positions + option legs       ║
+║  ├── assistant_chatsession/message    portfolio assistant chat history   ║
+║  ├── earnings_earningsreport          uploaded earnings PDFs/text        ║
+║  ├── earnings_chatsession/message     earnings follow-up chat history    ║
+║  ├── margin_marginaccount/position    margin risk data                   ║
+║  ├── watchlist_watchlistitem          per-user ticker list               ║
+║  ├── crypto_cryptosession/message     RWA assistant chat history         ║
+║  └── billing_subscriptionplan        PLANNED (Phase 4)                  ║
+║                                                                          ║
+║  CSV Source: dark_pool_feed/dp-eod-report-YYYY-MM-DD.csv                ║
+║  OI Source:  chain_oi_feed/chain-oi-changes-YYYY-MM-DD.csv              ║
+╚══════════════════════════════════════════════════════════════════════════╝
 ```
 
 ---
 
-## What Changes vs What Stays the Same
+## Data Flow — CSV Upload
 
-### ✅ Unchanged (zero migration risk)
+```
+User uploads CSV (browser)
+    │
+    ▼
+POST /api/lake/upload/<mode>   (apps/lake/views.py)
+    │
+    ▼
+services/lake_ingestion.py → stream_all_lakes()
+    │
+    ├── _persist_csv_to_feed_dir()       dark_pool_feed/*.csv
+    │
+    ├── whale_pool_feed.py               whale_pool_lake.parquet
+    ├── whale_pool_feed_legacy.py        whale_pool_lake_legacy.parquet
+    └── whale_pool_feed_beta.py          whale_pool_lake_beta.parquet
 
-- All Polars / Parquet lake logic
-- `whale_pool_feed.py`, `_beta.py`, `_legacy.py` — not a single line changes
-- `oi_swing_scanner.py`, `oi_confluence_service.py`
-- `services/` layer (stdout-capture pattern stays as-is)
-- All `/api/*` URL prefixes — Vue frontend sees identical URLs
-- SSE event shapes (`event: log`, `event: done`, `event: error`, `event: integrity`)
-- `useSSE.ts` composable logic (same events, same format)
-- Parquet lake files and `dark_pool_feed/` CSVs
+All three lakes updated atomically — never partially.
+SSE events streamed back to browser via StreamingHttpResponse.
+```
 
-### 🔄 Migrated (same behaviour, different implementation)
+---
 
-- FastAPI routers → DRF views (same endpoints, same JSON/SSE output)
-- SQLAlchemy `AnalysisRun` → Django ORM `AnalysisRun`
-- `sse-starlette` `EventSourceResponse` → Django `StreamingHttpResponse`
-- `backend/requirements.txt` → `pyproject.toml` + `uv.lock` (uv managed)
-- `backend/main.py` → `flowradar/asgi.py` + `flowradar/urls.py`
-- `start.sh` backend command
+## Data Flow — Analysis + AI
 
-### 🆕 New (additive, no regressions)
+```
+User requests analysis (browser, ticker=AAPL)
+    │
+    ▼
+GET /api/analysis/run/<mode>?ticker=AAPL   (apps/analysis/views.py)
+    │
+    ▼
+services/whale_main_service.py
+    ├── reads whale_pool_lake.parquet (Polars)
+    ├── computes CVD metrics, regime, dominance, noise floor
+    └── streams log lines → SSE events (event: log)
+    │
+    ▼
+GET /api/ai/interpret?ticker=AAPL   (apps/ai/views.py)
+    │
+    ▼
+services/gemini_service.py
+    ├── builds structured prompt (CVD metrics + regime + technicals)
+    ├── calls Anthropic Claude API (claude-sonnet-4-6)
+    └── streams response tokens → SSE events (event: log / event: done)
+```
 
-- User authentication (login, register, JWT)
-- Subscription plans and billing (dj-stripe)
-- Django Admin at `/admin`
-- Protected routes in Vue Router
-- `authStore.ts` in Vue
-- Celery + Redis for background tasks
-- Production Docker setup
+---
+
+## SSE Event Protocol
+
+All SSE streaming endpoints use four event types (contract between backend and `useSSE.ts`):
+
+| Event | Meaning | Data |
+|---|---|---|
+| `log` | Progress line or AI token chunk | plain text string |
+| `done` | Stream complete | JSON payload or empty string |
+| `error` | Stream aborted | error message string |
+| `integrity` | Lake integrity check result | plain text string |
+
+---
+
+## Phase Roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0–1 | Django project + PostgreSQL + User model | ✅ Complete |
+| 2 | JWT auth (allauth + simplejwt), LoginView, RegisterView | ✅ Complete |
+| 3 | All 11 API app modules migrated to DRF, FastAPI deleted | ✅ Complete |
+| 4 | Billing — dj-stripe, SubscriptionPlan, webhook, plan gating | ⏸ Next |
+| 5 | Production hardening — Sentry, Docker, CI/CD, PgBouncer | ⏸ Backlog |
+
+---
+
+## Key Invariants
+
+1. **Three-lake invariant** — every CSV upload always writes to all three Parquet lakes
+   via `stream_all_lakes()`. Never bypass.
+2. **Feed directory invariant** — every uploaded CSV is persisted to `dark_pool_feed/`
+   via `_persist_csv_to_feed_dir()` before the temp file is released.
+3. **Polars only** — all Parquet lake reads/writes use Polars. Pandas only where forced
+   by yfinance or matplotlib.
+4. **SSE event contract** — backend emits only `log / done / error / integrity`.
+   Frontend `useSSE.ts` handles exactly these four. No new event names without updating both.

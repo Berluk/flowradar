@@ -175,6 +175,8 @@ The AI analyst role is **Senior Quantitative Options Strategist** with hard-code
 
 All AI pipelines use the **Anthropic Claude API** via the official `anthropic` SDK.
 
+**Prompt caching** is enabled across all five services (`dark_pool_ai_service`, `oi_swing_ai_service`, `earnings_analysis_service`, `crypto_assistant_service`, `portfolio_assistant_service`). Static system prompt blocks are marked with `cache_control: {type: ephemeral}` (TTL 5 min, min 1 024 tokens). Dynamic cross-context (crossing between assistants) is always injected as a separate, uncached trailing block so it is never served stale.
+
 ### Setup
 
 1. Get an API key at **https://console.anthropic.com**
@@ -230,7 +232,7 @@ chain-oi-changes CSV
 ```
 
 **Why two separate services?**
-`gemini_service.py` and `gemini_oi_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded or temperature-tuned independently.
+`dark_pool_ai_service.py` and `oi_swing_ai_service.py` are fully isolated — separate system prompts, analyst roles, prompt builders, and API clients. Zero cross-imports. Each service can be upgraded or temperature-tuned independently.
 
 ### Language toggle (EN / PL)
 
@@ -290,8 +292,8 @@ flowradar/
 │   ├── whale_main_service.py
 │   ├── whale_legacy_service.py
 │   ├── whale_beta_service.py
-│   ├── gemini_service.py           ← Claude · Whale Pool dark pool analyst
-│   ├── gemini_oi_service.py        ← Claude · Options Strategist
+│   ├── dark_pool_ai_service.py     ← Claude · Whale Pool dark pool analyst
+│   ├── oi_swing_ai_service.py      ← Claude · Options Strategist
 │   ├── portfolio_assistant_service.py ← Claude · portfolio context + multi-turn
 │   ├── crypto_data_service.py      ← CoinGecko · DefiLlama · Fear&Greed index
 │   ├── crypto_assistant_service.py ← Claude · RWA/tokenization thematic chat
@@ -359,7 +361,7 @@ flowradar/
 │       ├── conftest.py             ← OI CSV fixtures · minimal lake fixture
 │       ├── test_oi_swing_scanner.py
 │       ├── test_oi_confluence_service.py
-│       ├── test_gemini_oi_service.py
+        ├── test_oi_swing_ai_service.py
 │       └── test_oi_swing_router.py
 │
 └── scripts/

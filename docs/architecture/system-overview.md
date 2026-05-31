@@ -55,8 +55,8 @@
 ║  ├── whale_main_service.py          stdout-capture wrapper               ║
 ║  ├── whale_legacy_service.py                                             ║
 ║  ├── whale_beta_service.py                                               ║
-║  ├── gemini_service.py              Claude dark pool analysis            ║
-║  ├── gemini_oi_service.py           Claude OI swing analysis             ║
+║  ├── dark_pool_ai_service.py        Claude dark pool analysis            ║
+║  ├── oi_swing_ai_service.py         Claude OI swing analysis             ║
 ║  ├── portfolio_assistant_service.py Claude portfolio assistant           ║
 ║  ├── crypto_assistant_service.py    Claude RWA/crypto assistant          ║
 ║  └── market_quotes_service.py       yfinance + volume profile            ║
@@ -145,7 +145,7 @@ services/whale_main_service.py
 GET /api/ai/interpret?ticker=AAPL   (apps/ai/views.py)
     │
     ▼
-services/gemini_service.py
+services/dark_pool_ai_service.py
     ├── builds structured prompt (CVD metrics + regime + technicals)
     ├── calls Anthropic Claude API (claude-sonnet-4-6)
     └── streams response tokens → SSE events (event: log / event: done)

@@ -46,7 +46,7 @@ from apps.assistant.serializers import (
     PortfolioOptionLegSerializer,
     PortfolioPositionSerializer,
 )
-from services import portfolio_assistant_service
+from services import cross_chat_context_service, portfolio_assistant_service
 
 logger = logging.getLogger(__name__)
 
@@ -190,11 +190,19 @@ class ChatStreamView(View):
         locale: str = data["locale"]
         extra_tickers: list[str] = data["extra_tickers"]
         attachments: list[dict] = data["attachments"]
+        session_intent: dict = data.get("session_intent") or {}
 
         async def event_generator():
             try:
                 # ── Resolve or create session ────────────────────────────────
+                is_new_session = session_id is None
                 session = await _get_or_create_session(user, session_id, message)
+
+                # ── Persist session intent on new sessions ───────────────────
+                if is_new_session and session_intent:
+                    await ChatSession.objects.filter(pk=session.pk).aupdate(
+                        intent_data=session_intent
+                    )
 
                 # ── Persist user message ─────────────────────────────────────
                 await ChatMessage.objects.acreate(
@@ -209,6 +217,15 @@ class ChatStreamView(View):
                 # ── Load portfolio positions ─────────────────────────────────
                 positions = await _get_portfolio_positions(user)
                 tickers = list({p["ticker"] for p in positions})
+
+                # ── Fetch cross-domain context (other chat domains) ─────────
+                cross_snippets = await cross_chat_context_service.get_cross_context_for_user(
+                    user_id=user.id,
+                    exclude_domain="assistant",
+                )
+                cross_context_str = cross_chat_context_service.format_cross_context_section(
+                    cross_snippets
+                )
 
                 # ── Build system prompt (sync — CPU-bound Polars + FS) ───────
                 import asyncio
@@ -255,6 +272,8 @@ class ChatStreamView(View):
                     locale=locale,
                     chart_blocks=chart_blocks,
                     attachment_blocks=attachment_blocks,
+                    cross_context=cross_context_str,
+                    session_intent=session_intent,
                 ):
                     full_response.append(chunk)
                     yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
@@ -267,6 +286,25 @@ class ChatStreamView(View):
                     content=assistant_text,
                     model_used=model_key,
                 )
+
+                # ── Generate and persist session summary (fire-and-forget) ─────
+                try:
+                    all_msgs = await _build_all_messages_for_summary(session)
+                    transcript = cross_chat_context_service.build_transcript(all_msgs)
+                    tickers_for_summary = ", ".join(tickers) if tickers else None
+                    summary = await cross_chat_context_service.generate_session_summary(
+                        domain="assistant",
+                        transcript=transcript,
+                        ticker=tickers_for_summary,
+                    )
+                    if summary:
+                        from django.utils import timezone as dj_tz
+
+                        await sync_to_async(ChatSession.objects.filter(pk=session.pk).update)(
+                            summary=summary, summary_updated_at=dj_tz.now()
+                        )
+                except Exception as summary_exc:
+                    logger.warning("Summary generation skipped: %s", summary_exc)
 
                 yield f"event: done\ndata: {json.dumps({'session_id': session.id})}\n\n"
 
@@ -335,6 +373,24 @@ async def _build_message_history(session: ChatSession) -> list[dict]:
         messages.append({"role": msg["role"], "content": msg["content"]})
     # Reverse to chronological order
     messages.reverse()
+    return messages
+
+
+async def _build_all_messages_for_summary(session: ChatSession) -> list[dict]:
+    """Fetches all messages (chronological) from a session for summary generation.
+
+    Used by cross_chat_context_service.generate_session_summary() — includes
+    all turns (no offset) to give Claude full conversation context.
+
+    Args:
+        session (ChatSession): The session to summarise.
+
+    Returns:
+        list[dict]: [{"role": "user"|"assistant", "content": str}, ...]
+    """
+    messages: list[dict] = []
+    async for msg in session.messages.order_by("created_at").values("role", "content")[:100]:
+        messages.append({"role": msg["role"], "content": msg["content"]})
     return messages
 
 

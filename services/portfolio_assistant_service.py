@@ -231,6 +231,7 @@ Implication: a ticker can show large `dp_vol_raw` and still be NEUTRAL if short-
 
 ## OPEX calendar context:
 {opex_context}\
+{cross_context}\
 """
 
 # Instruction appended to the user turn when Polish is requested.
@@ -239,6 +240,119 @@ _TRANSLATE_SUFFIX = (
     "IMPORTANT: Provide your full response in **Polish** (język polski). "
     "All analysis, labels, and conclusions must be written in Polish."
 )
+
+# ---------------------------------------------------------------------------
+# Session intent block builder
+# ---------------------------------------------------------------------------
+
+_GOAL_LABELS: dict[str, str] = {
+    "ticker_entry": "ENTRY ANALYSIS — evaluating whether to open or add to a position",
+    "ticker_exit": "EXIT DECISION — reviewing whether to close or reduce an existing position",
+    "portfolio_review": "PORTFOLIO REVIEW — full institutional flow review across all positions",
+    "hedge": "HEDGE / RISK PROTECTION — evaluating downside exposure and hedge options",
+    "thesis_check": "THESIS VERIFICATION — confirming or challenging the original trade thesis",
+    "free_analysis": "",
+}
+
+_GOAL_INSTRUCTIONS: dict[str, str] = {
+    "ticker_entry": (
+        "Lead with: is the current regime favorable for entry? "
+        "What is the risk of buying here? Conclude with concrete entry conditions."
+    ),
+    "ticker_exit": (
+        "Lead with: should the position be exited now or held? "
+        "What does the block CVD trend say about institutional selling? "
+        "Give one concrete trigger for exit."
+    ),
+    "portfolio_review": (
+        "Lead with: which positions show the strongest vs weakest institutional backing right now? "
+        "Flag any tickers with a recent regime flip."
+    ),
+    "hedge": (
+        "Lead with: which positions are most exposed to downside? "
+        "Suggest a hedge strategy (defined-risk only). "
+        "Evaluate dark pool signal quality for the hedge candidate."
+    ),
+    "thesis_check": (
+        "Lead with: does current dark pool data confirm or challenge the original thesis? "
+        "Have institutions changed direction since entry?"
+    ),
+    "free_analysis": "",
+}
+
+_HORIZON_INSTRUCTIONS: dict[str, str] = {
+    "swing": "Focus on 5-session and 20-session CVD signals. OPEX context is relevant.",
+    "positional": "Focus on 20D and 60D structural CVD. Regime persistence matters more than recent sessions.",
+    "long_term": "Focus on 60D structural CVD and regime persistence only. Short-term noise (< 20 sessions) is irrelevant.",
+}
+
+
+def _build_intent_block(intent: dict) -> str:
+    """Converts a session intent dict into a structured prompt block for Claude.
+
+    Returns an empty string when intent is empty (user skipped the modal) so
+    that no extra system block is added to the Anthropic API call.
+
+    Args:
+        intent (dict): Validated session intent with keys: goal, focus_ticker,
+            user_context, horizon, risk_flag.
+
+    Returns:
+        str: Formatted intent block, or empty string if intent is empty.
+    """
+    if not intent:
+        return ""
+
+    goal: str = intent.get("goal", "free_analysis")
+    focus_ticker: str = intent.get("focus_ticker", "").strip().upper()
+    user_context: str = intent.get("user_context", "").strip()
+    horizon: str = intent.get("horizon", "positional")
+    risk_flag: bool = bool(intent.get("risk_flag", False))
+
+    if goal == "free_analysis" and not focus_ticker and not user_context and not risk_flag:
+        return ""
+
+    lines: list[str] = ["## Session intent (user-specified at session start)"]
+
+    goal_label = _GOAL_LABELS.get(goal, "")
+    if goal_label:
+        lines.append(f"- Goal: {goal_label}")
+
+    if focus_ticker:
+        lines.append(f"- Focus ticker: {focus_ticker}")
+
+    if user_context:
+        lines.append(f'- User context: "{user_context}"')
+
+    horizon_label = {
+        "swing": "swing (2–4 weeks)",
+        "positional": "positional (3m+)",
+        "long_term": "long term (12m+)",
+    }.get(horizon, horizon)
+    lines.append(f"- Time horizon: {horizon_label}")
+
+    if risk_flag:
+        lines.append(
+            "⚠️ RISK FLAG: User has an open position at risk — lead with downside assessment."
+        )
+
+    goal_instr = _GOAL_INSTRUCTIONS.get(goal, "")
+    horizon_instr = _HORIZON_INSTRUCTIONS.get(horizon, "")
+
+    if goal_instr or horizon_instr:
+        lines.append("")
+        lines.append("## Instructions for this session")
+        lines.append(
+            "- Answer the stated goal DIRECTLY in your first response. Do not wait to be asked."
+        )
+        lines.append("- Skip generic portfolio overview unless directly relevant to the goal.")
+        if goal_instr:
+            lines.append(f"- {goal_instr}")
+        if horizon_instr:
+            lines.append(f"- {horizon_instr}")
+
+    return "\n".join(lines)
+
 
 # ---------------------------------------------------------------------------
 # Repo root — used to locate the Parquet lake
@@ -760,6 +874,7 @@ def build_system_prompt(
     portfolio_positions: list[dict],
     tickers: list[str],
     extra_tickers: list[str] | None = None,
+    cross_context: str = "",
 ) -> str:
     """Assembles the full system prompt with live data context injected.
 
@@ -773,6 +888,9 @@ def build_system_prompt(
         tickers (list[str]): Ticker symbols extracted from positions.
         extra_tickers (list[str] | None): Additional tickers the user wants
             analysed that are not in their portfolio. Defaults to None.
+        cross_context (str): Formatted cross-domain context section from
+            ``cross_chat_context_service.format_cross_context_section()``.
+            Empty string if no cross-context is available.
 
     Returns:
         str: Complete system prompt string ready for Claude.
@@ -819,7 +937,7 @@ def build_system_prompt(
     analysis_context = get_analysis_context(all_tickers) if all_tickers else "(no tickers)"
     current_prices_context = get_current_prices(all_tickers) if all_tickers else "(no tickers)"
 
-    # OPEX context — same scepticism block logic as gemini_service.py
+    # OPEX context — same scepticism block logic as dark_pool_ai_service.py
     opex_ctx = get_opex_context(date.today().isoformat())
     if opex_ctx.get("is_current_week_opex"):
         opex_context = (
@@ -862,12 +980,56 @@ def build_system_prompt(
         extra_tickers_context=extra_tickers_context,
         current_prices_context=current_prices_context,
         opex_context=opex_context,
+        # cross_context is intentionally blank here — it is injected as a separate
+        # uncached block in stream_response() so cross-session summaries are always
+        # fresh (never served from the Anthropic prompt cache).
+        cross_context="",
     )
 
 
 # ---------------------------------------------------------------------------
 # Anthropic SDK streaming
 # ---------------------------------------------------------------------------
+
+
+def _inject_bp2_to_history(history: list[dict]) -> list[dict]:
+    """Mark the last assistant message with a BP2 cache breakpoint.
+
+    Places a ``cache_control: ephemeral`` marker on the final content block of
+    the most recent assistant turn. On subsequent requests within the 5-minute
+    TTL window, all conversation history up to and including that turn is served
+    from cache rather than reprocessed.
+
+    Does not mutate the input list. Returns the original list unchanged when no
+    assistant message is found (e.g. first user turn).
+
+    Args:
+        history (list[dict]): Conversation history in Anthropic format.
+            May or may not include the current user turn as the final item.
+
+    Returns:
+        list[dict]: A shallow copy of ``history`` with the last assistant turn's
+            final content block marked with ``cache_control: ephemeral``.
+    """
+    result = list(history)
+    for i in range(len(result) - 1, -1, -1):
+        msg = result[i]
+        if msg.get("role") != "assistant":
+            continue
+        content = msg["content"]
+        if isinstance(content, str):
+            # Normalise string content to a block list so cache_control can be attached.
+            result[i] = {
+                **msg,
+                "content": [
+                    {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+                ],
+            }
+        elif isinstance(content, list) and content:
+            last_block = {**content[-1], "cache_control": {"type": "ephemeral"}}
+            result[i] = {**msg, "content": [*content[:-1], last_block]}
+        return result
+    return result
 
 
 async def stream_response(
@@ -877,6 +1039,8 @@ async def stream_response(
     locale: str = "en",
     chart_blocks: list[dict] | None = None,
     attachment_blocks: list[dict] | None = None,
+    cross_context: str = "",
+    session_intent: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Streams a Claude response for the given conversation messages.
 
@@ -896,10 +1060,12 @@ async def stream_response(
     the portfolio context.
 
     Args:
-        system_prompt (str): Full system prompt with injected context.
+        system_prompt (str): System prompt built by ``build_system_prompt()``.
+            Does NOT include cross_context — that is handled via the
+            ``cross_context`` parameter to stay outside the prompt cache.
         messages (list[dict]): Conversation history in Anthropic format
-            [{"role": "user"|"assistant", "content": str}, ...].
-            The last message must have role "user".
+            [{“role”: “user”|“assistant”, “content”: str}, ...].
+            The last message must have role “user”.
         model_key (str): 'sonnet' (default) or 'opus'.
         locale (str): 'en' (default) or 'pl' — appends Polish instruction.
         chart_blocks (list[dict] | None): Optional Anthropic image content
@@ -908,6 +1074,13 @@ async def stream_response(
         attachment_blocks (list[dict] | None): Optional Anthropic content
             blocks produced by ``build_attachment_blocks()``.  When present,
             appended after chart blocks in the last user turn.
+        cross_context (str): Formatted cross-domain context section from
+            ``cross_chat_context_service.format_cross_context_section()``.
+            Injected as a separate uncached system block so it is always fresh.
+        session_intent (dict | None): Optional session intent collected from
+            the SessionIntentModal at session start. Injected as an uncached
+            dynamic block after cross_context so it guides Claude's opening
+            response without polluting the prompt cache.
 
     Yields:
         str: Incremental text delta chunks from the model stream.
@@ -925,6 +1098,9 @@ async def stream_response(
 
     # Build the final message list, applying locale suffix and file/chart injection.
     messages_to_send = list(messages)
+    # BP2: mark last assistant turn with cache_control so conversation history is
+    # served from cache on every subsequent turn within the 5-minute TTL window.
+    messages_to_send = _inject_bp2_to_history(messages_to_send)
     if messages_to_send and messages_to_send[-1]["role"] == "user":
         last = messages_to_send[-1]
         last_text: str = last["content"]
@@ -951,10 +1127,29 @@ async def stream_response(
     try:
         client = anthropic.AsyncAnthropic(api_key=api_key)
 
+        # Block 1 (cached): the system prompt built from lake/portfolio data.
+        # Stable within a session window — cached for up to 5 minutes by Anthropic.
+        # Block 2 (uncached): cross_context from other domains (earnings/crypto).
+        # Always injected fresh so cross-session summaries are never stale.
+        # Block 3 (uncached): session intent from SessionIntentModal.
+        # Per-session, always fresh — must not be served from cache.
+        system_blocks: list[dict] = [
+            {
+                "type": "text",
+                "text": system_prompt,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ]
+        if cross_context:
+            system_blocks.append({"type": "text", "text": cross_context})
+        intent_block = _build_intent_block(session_intent or {})
+        if intent_block:
+            system_blocks.append({"type": "text", "text": intent_block})
+
         async with client.messages.stream(
             model=model_id,
             max_tokens=8192,
-            system=system_prompt,
+            system=system_blocks,
             messages=messages_to_send,
         ) as stream:
             async for text in stream.text_stream:

@@ -34,6 +34,16 @@ class CryptoSession(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    summary = models.TextField(
+        blank=True,
+        default="",
+        help_text="Auto-generated Claude summary of this session. Injected as cross-chat context.",
+    )
+    summary_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the summary was last regenerated.",
+    )
 
     class Meta:
         db_table = "crypto_sessions"

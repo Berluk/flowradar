@@ -91,18 +91,33 @@ export const useAuthStore = defineStore('auth', () => {
 
   /**
    * Fetch current user profile using stored access token.
-   * Clears tokens if the token is invalid/expired.
+   * On 401, attempts a silent token refresh before giving up.
+   * Only clears tokens if the refresh token is also expired/missing.
    */
   async function fetchMe(): Promise<void> {
     if (!accessToken.value) return
     const res = await fetch('/api/auth/me', {
       headers: { Authorization: `Bearer ${accessToken.value}` },
     })
-    if (!res.ok) {
-      _clearTokens()
+    if (res.ok) {
+      user.value = await res.json()
       return
     }
-    user.value = await res.json()
+    if (res.status === 401) {
+      // Access token expired — try silent refresh before logging the user out
+      const refreshed = await refreshAccessToken()
+      if (!refreshed) return // refreshAccessToken already called _clearTokens()
+      const retry = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${accessToken.value}` },
+      })
+      if (retry.ok) {
+        user.value = await retry.json()
+      } else {
+        _clearTokens()
+      }
+      return
+    }
+    _clearTokens()
   }
 
   /**

@@ -292,7 +292,7 @@ def _run_ticker_search_pipeline(
 
 async def _stream_batch(setups: list[dict[str, Any]], locale: str):
     """
-    Wraps gemini_oi_service.stream_batch_summary() as SSE events.
+    Wraps oi_swing_ai_service.stream_batch_summary() as SSE events.
 
     Args:
         setups (list[dict]): Enriched setups from /scan.
@@ -301,10 +301,10 @@ async def _stream_batch(setups: list[dict[str, Any]], locale: str):
     Yields:
         str: SSE-formatted event strings.
     """
-    from services import gemini_oi_service
+    from services import oi_swing_ai_service
 
     try:
-        async for chunk in gemini_oi_service.stream_batch_summary(setups, locale=locale):
+        async for chunk in oi_swing_ai_service.stream_batch_summary(setups, locale=locale):
             yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
         yield f"event: done\ndata: {json.dumps({'status': 'ok', 'total_setups': len(setups)})}\n\n"
     except RuntimeError as exc:
@@ -315,7 +315,7 @@ async def _stream_batch(setups: list[dict[str, Any]], locale: str):
 
 async def _stream_ticker(setup: dict[str, Any], locale: str):
     """
-    Wraps gemini_oi_service.stream_swing_interpretation() as SSE events.
+    Wraps oi_swing_ai_service.stream_swing_interpretation() as SSE events.
 
     Args:
         setup (dict): Single enriched setup with dark_pool_context.
@@ -324,12 +324,12 @@ async def _stream_ticker(setup: dict[str, Any], locale: str):
     Yields:
         str: SSE-formatted event strings.
     """
-    from services import gemini_oi_service
+    from services import oi_swing_ai_service
 
     ticker = setup.get("underlying_symbol") or setup.get("ticker", "UNKNOWN")
     try:
         full_response: list[str] = []
-        async for chunk in gemini_oi_service.stream_swing_interpretation(setup, locale=locale):
+        async for chunk in oi_swing_ai_service.stream_swing_interpretation(setup, locale=locale):
             full_response.append(chunk)
             yield f"event: chunk\ndata: {json.dumps(chunk)}\n\n"
         yield f"event: done\ndata: {json.dumps({'status': 'ok', 'ticker': ticker})}\n\n"
@@ -345,7 +345,7 @@ async def _stream_ticker(setup: dict[str, Any], locale: str):
 
 async def _stream_ticker_search(body: dict[str, Any]):
     """
-    Wraps gemini_oi_service.stream_ticker_search_analysis() as SSE events.
+    Wraps oi_swing_ai_service.stream_ticker_search_analysis() as SSE events.
 
     Args:
         body (dict): Validated request body.
@@ -353,11 +353,11 @@ async def _stream_ticker_search(body: dict[str, Any]):
     Yields:
         str: SSE-formatted event strings.
     """
-    from services import gemini_oi_service
+    from services import oi_swing_ai_service
 
     ticker = (body.get("ticker") or "").strip().upper() or "UNKNOWN"
     try:
-        async for chunk in gemini_oi_service.stream_ticker_search_analysis(
+        async for chunk in oi_swing_ai_service.stream_ticker_search_analysis(
             ticker=ticker,
             setups=body.get("setups", []),
             dp_context=body.get("dp_context", {}),

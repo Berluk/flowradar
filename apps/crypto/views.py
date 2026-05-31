@@ -41,7 +41,12 @@ from apps.crypto.serializers import (
     CryptoSessionDetailSerializer,
     CryptoSessionSerializer,
 )
-from services import crypto_assistant_service, crypto_data_service, earnings_parser_service
+from services import (
+    cross_chat_context_service,
+    crypto_assistant_service,
+    crypto_data_service,
+    earnings_parser_service,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -285,6 +290,13 @@ class CryptoChatView(View):
         snapshot = session.market_snapshot or {}
         market_context_block = crypto_data_service.build_market_context_block(snapshot, [])
 
+        # Fetch cross-domain context from other chat domains
+        cross_snippets = await cross_chat_context_service.get_cross_context_for_user(
+            user_id=user.id,
+            exclude_domain="crypto",
+        )
+        cross_context_str = cross_chat_context_service.format_cross_context_section(cross_snippets)
+
         # Resolve model ID for DB storage
         model_id = crypto_assistant_service.MODELS.get(model_key, "claude-sonnet-4-6")
 
@@ -297,6 +309,7 @@ class CryptoChatView(View):
                     market_context_block=market_context_block,
                     model=model_key,
                     locale=locale,
+                    cross_context=cross_context_str,
                 ):
                     accumulated.append(chunk)
                     yield f"data: {chunk}\n\n"
@@ -323,6 +336,30 @@ class CryptoChatView(View):
                 await sync_to_async(CryptoSession.objects.filter(pk=session.pk).update)(
                     title=new_title
                 )
+
+            # Generate and persist session summary (fire-and-forget)
+            try:
+                all_msgs = await sync_to_async(
+                    lambda: list(
+                        CryptoMessage.objects.filter(session=session)
+                        .order_by("created_at")
+                        .values("role", "content")[:100]
+                    )
+                )()
+                msgs_dicts = [{"role": m["role"], "content": m["content"]} for m in all_msgs]
+                transcript = cross_chat_context_service.build_transcript(msgs_dicts)
+                summary = await cross_chat_context_service.generate_session_summary(
+                    domain="crypto",
+                    transcript=transcript,
+                )
+                if summary:
+                    from django.utils import timezone as dj_tz
+
+                    await sync_to_async(CryptoSession.objects.filter(pk=session.pk).update)(
+                        summary=summary, summary_updated_at=dj_tz.now()
+                    )
+            except Exception as summary_exc:
+                logger.warning("Crypto summary generation skipped: %s", summary_exc)
 
         return _sse_response(event_stream())
 

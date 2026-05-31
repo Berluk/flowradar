@@ -48,21 +48,23 @@ def extract_text(file_path: str, file_format: str) -> str:
     fmt = file_format.lower().strip()
     try:
         if fmt == "pdf":
-            return _extract_pdf(file_path)
+            raw = _extract_pdf(file_path)
         elif fmt == "xlsx":
-            return _extract_xlsx(file_path)
+            raw = _extract_xlsx(file_path)
         elif fmt == "csv":
-            return _extract_csv(file_path)
+            raw = _extract_csv(file_path)
         elif fmt == "docx":
-            return _extract_docx(file_path)
+            raw = _extract_docx(file_path)
         elif fmt == "txt":
-            return _extract_txt(file_path)
+            raw = _extract_txt(file_path)
         else:
             raise ValueError(f"Unsupported file format: {fmt!r}")
     except ValueError:
         raise
     except Exception as exc:
         raise RuntimeError(f"Failed to extract text from {Path(file_path).name!r}: {exc}") from exc
+    # Strip NUL bytes — PostgreSQL TEXT columns reject \x00 characters.
+    return raw.replace("\x00", "")
 
 
 def merge_texts(files: list[tuple[str, str]]) -> str:

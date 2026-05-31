@@ -251,7 +251,7 @@ class TestAnalyzeBatchEndpoint:
             yield "Analysis result: CONVERGENT setup detected."
 
         with patch(
-            "services.gemini_oi_service.stream_batch_summary",
+            "services.oi_swing_ai_service.stream_batch_summary",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -269,7 +269,7 @@ class TestAnalyzeBatchEndpoint:
             yield "text"
 
         with patch(
-            "services.gemini_oi_service.stream_batch_summary",
+            "services.oi_swing_ai_service.stream_batch_summary",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -286,7 +286,7 @@ class TestAnalyzeBatchEndpoint:
             yield "ok"
 
         with patch(
-            "services.gemini_oi_service.stream_batch_summary",
+            "services.oi_swing_ai_service.stream_batch_summary",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -314,7 +314,7 @@ class TestAnalyzeBatchEndpoint:
             yield  # make it an async generator
 
         with patch(
-            "services.gemini_oi_service.stream_batch_summary",
+            "services.oi_swing_ai_service.stream_batch_summary",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -375,7 +375,7 @@ class TestAnalyzeTickerEndpoint:
             yield "AAPL deep-dive: conviction 8/10"
 
         with patch(
-            "services.gemini_oi_service.stream_swing_interpretation",
+            "services.oi_swing_ai_service.stream_swing_interpretation",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -393,7 +393,7 @@ class TestAnalyzeTickerEndpoint:
             yield "ok"
 
         with patch(
-            "services.gemini_oi_service.stream_swing_interpretation",
+            "services.oi_swing_ai_service.stream_swing_interpretation",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -421,7 +421,7 @@ class TestAnalyzeTickerEndpoint:
             yield
 
         with patch(
-            "services.gemini_oi_service.stream_swing_interpretation",
+            "services.oi_swing_ai_service.stream_swing_interpretation",
             side_effect=_mock_gen,
         ):
             res = client.post(
@@ -442,7 +442,7 @@ class TestAnalyzeTickerEndpoint:
             yield "ok"
 
         with patch(
-            "services.gemini_oi_service.stream_swing_interpretation",
+            "services.oi_swing_ai_service.stream_swing_interpretation",
             side_effect=_mock_gen,
         ):
             res = client.post(

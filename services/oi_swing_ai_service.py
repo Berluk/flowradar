@@ -1,10 +1,10 @@
 """
-gemini_oi_service.py — Streaming Claude Analyst for OI + Dark Pool Confluence
+oi_swing_ai_service.py — Streaming Claude Analyst for OI + Dark Pool Confluence
 
 Provides SSE-compatible async streaming interpretation of OI anomaly setups
 enriched with Dark Pool context (output of oi_confluence_service.py).
 
-FULL ISOLATION from gemini_service.py:
+FULL ISOLATION from dark_pool_ai_service.py:
     Separate analyst persona, separate system prompt, separate prompt builder.
     Zero cross-imports between the two AI services — each owns its own
     API client, constants, and prompt engineering.
@@ -273,7 +273,7 @@ OUTPUT STRUCTURE — always follow this exact order
 """
 
 # Instruction appended to the user prompt when Polish output is requested.
-# Defined locally (not imported) to maintain full isolation from gemini_service.py.
+# Defined locally (not imported) to maintain full isolation from dark_pool_ai_service.py.
 _TRANSLATE_SUFFIX = (
     "\n\n---\n"
     "IMPORTANT: Provide your full response in **Polish** (język polski). "
@@ -293,11 +293,11 @@ def _build_swing_prompt(
     locale: str = "en",
 ) -> str:
     """
-    Formats a single enriched confluence payload into the Gemini user-turn prompt.
+    Formats a single enriched confluence payload into the user-turn prompt.
 
     The full payload JSON is embedded verbatim — it is already lean (40 keys,
     ~800 chars) so no pre-filtering is needed, unlike the raw-log approach
-    used by gemini_service.py.
+    used by dark_pool_ai_service.py.
 
     Args:
         payload (dict[str, Any]): A single item from the output of
@@ -483,7 +483,13 @@ async def stream_swing_interpretation(
             model=model_name,
             max_tokens=_MAX_OUTPUT_TOKENS,
             temperature=_TEMPERATURE,
-            system=_SYSTEM_PROMPT,
+            system=[
+                {
+                    "type": "text",
+                    "text": _SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=[{"role": "user", "content": prompt}],
         ) as stream:
             async for text in stream.text_stream:
@@ -548,7 +554,13 @@ async def stream_batch_summary(
             model=model_name,
             max_tokens=_MAX_OUTPUT_TOKENS_BATCH,
             temperature=_TEMPERATURE,
-            system=_SYSTEM_PROMPT,
+            system=[
+                {
+                    "type": "text",
+                    "text": _SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=[{"role": "user", "content": prompt}],
         ) as stream:
             async for text in stream.text_stream:
@@ -826,7 +838,13 @@ async def stream_ticker_search_analysis(
             model=model_name,
             max_tokens=_MAX_OUTPUT_TOKENS,
             temperature=_TEMPERATURE,
-            system=_SYSTEM_PROMPT,
+            system=[
+                {
+                    "type": "text",
+                    "text": _SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=[{"role": "user", "content": prompt}],
         ) as stream:
             async for text in stream.text_stream:

@@ -18,8 +18,9 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useAssistantStore, ALLOWED_ATTACHMENT_TYPES, MAX_ATTACHMENTS } from '../stores/assistantStore'
-import type { Attachment } from '../stores/assistantStore'
+import type { Attachment, SessionIntentData } from '../stores/assistantStore'
 import BaseChatPanel from './BaseChatPanel.vue'
+import SessionIntentModal from './SessionIntentModal.vue'
 import type { BaseChatMessage } from '../types/chat'
 
 const { t, locale } = useI18n()
@@ -132,6 +133,11 @@ function setModel(key: 'sonnet' | 'opus'): void {
 
 // ── Session management ────────────────────────────────────────────────────────
 const showSidebar = ref(false)
+const showIntentModal = ref(false)
+
+const portfolioTickers = computed<string[]>(() =>
+  store.positions.map((p) => p.ticker),
+)
 
 async function handleLoadSession(id: number): Promise<void> {
   await store.loadSession(id)
@@ -145,6 +151,17 @@ async function handleDeleteSession(id: number): Promise<void> {
 function handleNewChat(): void {
   store.startNewConversation()
   showSidebar.value = false
+  showIntentModal.value = true
+}
+
+function handleIntentSubmit(intent: SessionIntentData): void {
+  store.setPendingIntent(intent)
+  showIntentModal.value = false
+}
+
+function handleIntentSkip(): void {
+  store.setPendingIntent(null)
+  showIntentModal.value = false
 }
 
 // ── Extra tickers ─────────────────────────────────────────────────────────────
@@ -188,6 +205,14 @@ onMounted(async () => {
 </script>
 
 <template>
+  <!-- Session Intent Modal — shown on New Chat before any message is sent -->
+  <SessionIntentModal
+    v-if="showIntentModal"
+    :portfolio-tickers="portfolioTickers"
+    @submit="handleIntentSubmit"
+    @skip="handleIntentSkip"
+  />
+
   <div
     class="flex h-[calc(100vh-11rem)] gap-4"
     @dragover="handleDragOver"
@@ -386,8 +411,36 @@ onMounted(async () => {
           </div>
         </template>
 
-        <!-- Input prefix: attachment chips + file error -->
+        <!-- Input prefix: intent badge + attachment chips + file error -->
         <template #input-prefix>
+          <!-- Pending intent badge — visible until first message is sent -->
+          <div
+            v-if="store.pendingIntent && !store.currentSessionId"
+            class="flex items-center gap-2 px-1 mb-1"
+          >
+            <div class="flex items-center gap-1.5 bg-blue-600/15 border border-blue-500/30 text-blue-300 text-[11px] rounded-lg px-2.5 py-1.5 max-w-full">
+              <span class="text-blue-400 shrink-0">{{ t(`assistant.intent.goals.${store.pendingIntent.goal}`) }}</span>
+              <span v-if="store.pendingIntent.focus_ticker" class="font-mono font-bold text-white border-l border-blue-500/30 pl-1.5">
+                {{ store.pendingIntent.focus_ticker }}
+              </span>
+              <span v-if="store.pendingIntent.risk_flag" class="text-amber-400 shrink-0">⚠️</span>
+              <span class="border-l border-blue-500/30 pl-1.5 text-blue-400/70 shrink-0">{{ t(`assistant.intent.horizons.${store.pendingIntent.horizon}`) }}</span>
+              <button
+                class="ml-1 text-blue-400/50 hover:text-blue-200 transition-colors shrink-0"
+                :title="t('assistant.intent.editIntent')"
+                @click="showIntentModal = true"
+              >
+                ✏️
+              </button>
+              <button
+                class="text-blue-400/50 hover:text-red-400 transition-colors shrink-0"
+                :title="t('assistant.intent.clearIntent')"
+                @click="store.setPendingIntent(null)"
+              >
+                <X class="w-3 h-3" />
+              </button>
+            </div>
+          </div>
           <div
             v-if="store.pendingAttachments.length > 0"
             class="flex flex-wrap items-center gap-1.5 px-1"

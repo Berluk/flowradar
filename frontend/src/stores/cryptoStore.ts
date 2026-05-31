@@ -73,7 +73,8 @@ export const useCryptoStore = defineStore('crypto', () => {
     const isStreaming = ref(false)
     const streamingContent = ref('')
     // Non-reactive — only used to cancel in-flight requests
-    let _chatAbortController: AbortController | null = null    const marketContext = ref<CryptoMarketContext | null>(null)
+    let _chatAbortController: AbortController | null = null
+    const marketContext = ref<CryptoMarketContext | null>(null)
     const marketContextUpdatedAt = ref<string | null>(null)
     const isLoadingMarket = ref(false)
     const selectedModel = ref<ModelKey>('sonnet')

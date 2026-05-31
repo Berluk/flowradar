@@ -66,6 +66,24 @@ export interface ChatSession {
 
 export type ModelKey = 'sonnet' | 'opus'
 
+export type SessionIntentGoal =
+    | 'ticker_entry'
+    | 'ticker_exit'
+    | 'portfolio_review'
+    | 'hedge'
+    | 'thesis_check'
+    | 'free_analysis'
+
+export type SessionIntentHorizon = 'swing' | 'positional' | 'long_term'
+
+export interface SessionIntentData {
+    goal: SessionIntentGoal
+    focus_ticker: string
+    user_context: string
+    horizon: SessionIntentHorizon
+    risk_flag: boolean
+}
+
 export interface Attachment {
     name: string
     media_type: string
@@ -110,7 +128,8 @@ export const useAssistantStore = defineStore('assistant', () => {
 
     // ── Model selector ────────────────────────────────────────────────────────
     const selectedModel = ref<ModelKey>('sonnet')
-
+    // ── Pending session intent (set from SessionIntentModal, cleared after first send) ──
+    const pendingIntent = ref<SessionIntentData | null>(null)
     // ── Extra tickers (ad-hoc analysis, not in portfolio) ────────────────────
     const extraTickers = ref<string[]>([])
     // ── Pending file attachments (cleared after each send) ───────────────
@@ -306,6 +325,11 @@ export const useAssistantStore = defineStore('assistant', () => {
         messages.value = []
         streamError.value = null
         extraTickers.value = []
+        pendingIntent.value = null
+    }
+
+    function setPendingIntent(intent: SessionIntentData | null): void {
+        pendingIntent.value = intent
     }
 
     // ── Attachment helpers ─────────────────────────────────────────────────
@@ -377,6 +401,7 @@ export const useAssistantStore = defineStore('assistant', () => {
                     locale,
                     extra_tickers: extraTickers.value,
                     attachments: pendingAttachments.value,
+                    ...(currentSessionId.value === null ? { session_intent: pendingIntent.value ?? {} } : {}),
                 }),
                 signal: _abortController.signal,
             })
@@ -416,6 +441,7 @@ export const useAssistantStore = defineStore('assistant', () => {
                             const payload = JSON.parse(rawData)
                             if (payload.session_id) {
                                 currentSessionId.value = payload.session_id
+                                pendingIntent.value = null
                                 // Add session to list if not already present
                                 if (!sessions.value.find((s) => s.id === payload.session_id)) {
                                     await fetchSessions()
@@ -512,6 +538,8 @@ export const useAssistantStore = defineStore('assistant', () => {
         streamError,
         selectedModel,
         extraTickers,
+        pendingIntent,
+        setPendingIntent,
         sendMessage,
         abortStream,
         rateMessage,

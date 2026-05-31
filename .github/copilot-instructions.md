@@ -107,7 +107,8 @@ flowradar/
 │   ├── whale_main_service.py
 │   ├── whale_legacy_service.py
 │   ├── whale_beta_service.py
-│   ├── gemini_service.py
+│   ├── dark_pool_ai_service.py
+│   ├── oi_swing_ai_service.py
 │   └── market_quotes_service.py
 │
 ├── frontend/src/

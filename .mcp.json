@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "postgres-readonly": {
+      "command": "sh",
+      "args": ["-c", "npx -y @modelcontextprotocol/server-postgres \"$COPILOT_DB_URL\""],
+      "description": "Read-only PostgreSQL access to flowradar_dev. Uses copilot_ro user — SELECT only, no writes."
+    },
+    "fetch": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-fetch"],
+      "description": "Fetch documentation from approved domains only: docs.djangoproject.com, www.django-rest-framework.org, pola-rs.github.io, docs.anthropic.com, docs.pola.rs"
+    }
+  }
+}

@@ -7,6 +7,21 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 PID_DIR="$REPO/.pids"
 mkdir -p "$PID_DIR"
 
+# Sprawdź czy Chrome ma już otwartą zakładkę z app — wtedy nie otwieraj nowej
+CHROME_HAS_TAB=0
+_chrome_check=$(osascript 2>/dev/null <<'APPLESCRIPT'
+tell application "Google Chrome"
+    repeat with w in windows
+        repeat with t in tabs of w
+            if URL of t starts with "http://localhost:5173" then return "yes"
+        end repeat
+    end repeat
+    return "no"
+end tell
+APPLESCRIPT
+)
+[ "$_chrome_check" = "yes" ] && CHROME_HAS_TAB=1
+
 # ── Czyszczenie poprzednich procesów ────────────────────────
 lsof -ti:8000 | xargs kill -9 2>/dev/null; sleep 0.3
 lsof -ti:8001 | xargs kill -9 2>/dev/null; sleep 0.3
@@ -67,7 +82,11 @@ if [ "$BACKEND_READY" = "1" ] && lsof -ti:5173 >/dev/null 2>&1; then
     echo "   Zatrzymaj:     ./stop.sh  lub  make stop"
     echo ""
     echo "🌐 Otwieram przeglądarkę..."
-    open "http://localhost:5173"
+    if [ "$CHROME_HAS_TAB" = "1" ]; then
+        echo "   (zakładka już otwarta — Vite odświeży ją automatycznie)"
+    else
+        open "http://localhost:5173"
+    fi
 else
     echo ""
     echo "⚠️  Coś poszło nie tak. Sprawdź logi:"

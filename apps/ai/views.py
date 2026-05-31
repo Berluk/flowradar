@@ -15,7 +15,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from apps.analysis.models import AnalysisFeedback, AnalysisRun
-from services import gemini_service
+from services import dark_pool_ai_service
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ class AiInterpretView(View):
         async def event_generator():
             full_response: list[str] = []
             try:
-                async for chunk in gemini_service.stream_ai_interpretation(
+                async for chunk in dark_pool_ai_service.stream_ai_interpretation(
                     ticker=ticker,
                     summary_json=summary_json,
                     raw_logs=raw_logs,

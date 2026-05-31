@@ -1,5 +1,5 @@
 """
-test_gemini_service.py - Unit tests for backend/services/gemini_service.py.
+test_dark_pool_ai_service.py - Unit tests for services/dark_pool_ai_service.py.
 Tests cover:
   - _filter_signal_lines: edge cases (empty input, pure noise, signal keywords)
   - _build_prompt: structure and content validation
@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from services.gemini_service import (
+from services.dark_pool_ai_service import (
     _build_prompt,
     _filter_signal_lines,
     stream_ai_interpretation,
@@ -176,7 +176,9 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["Wynik: ", "ACCUMULATION ", "potwierdzona."])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.dark_pool_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("NVDA", '{"regime":"ACCUMULATION"}', []):
@@ -188,7 +190,9 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["Brak danych."])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.dark_pool_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             result = []
             async for chunk in stream_ai_interpretation("AAPL", "", []):
@@ -203,7 +207,9 @@ class TestStreamAiInterpretation:
         mock_client.messages = mock_messages
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.dark_pool_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             with pytest.raises(RuntimeError, match="Claude API call failed"):
                 async for _ in stream_ai_interpretation("TSLA", "{}", []):
@@ -214,7 +220,9 @@ class TestStreamAiInterpretation:
         mock_client = _make_mock_client(["Valid chunk", "Another valid"])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.dark_pool_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_ai_interpretation("MSFT", "{}", []):

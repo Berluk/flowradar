@@ -115,6 +115,7 @@ The following block contains current token prices, RWA protocol TVL, and Fear & 
 fetched at session creation. Use this data to ground your analysis in current market conditions.
 
 {market_context_block}
+{cross_context}
 """
 
 # ---------------------------------------------------------------------------
@@ -140,26 +141,88 @@ def _resolve_model(model_key: str) -> str:
     return model_id
 
 
-def build_system_prompt(market_context_block: str) -> str:
-    """Render the RWA system prompt with injected market context.
+def build_system_prompt(market_context_block: str, cross_context: str = "") -> list[dict]:
+    """Render the RWA system prompt as Anthropic content blocks with prompt caching.
+
+    Splits the prompt into two blocks:
+    - Block 1 (cached): static role definition + ``{today}`` + ``{market_context_block}``.
+      Stable within a chat session — cached for up to 5 minutes by Anthropic.
+    - Block 2 (uncached): ``cross_context`` from other domains (portfolio/earnings).
+      Always injected fresh so cross-session summaries are never stale.
 
     Args:
         market_context_block (str): Output of ``build_market_context_block()``
             from ``crypto_data_service``.
+        cross_context (str): Formatted cross-domain context section from
+            ``cross_chat_context_service.format_cross_context_section()``.
+            Empty string if no cross-context is available.
 
     Returns:
-        str: Fully rendered system prompt ready for the Anthropic API.
+        list[dict]: Anthropic system content blocks, ready for ``system=`` param.
     """
     today = date.today().isoformat()
-    return _SYSTEM_PROMPT_TEMPLATE.format(
+    # Render with cross_context="" — the placeholder is blanked out; cross_context
+    # is injected as a separate uncached block below.
+    cacheable_text = _SYSTEM_PROMPT_TEMPLATE.format(
         today=today,
         market_context_block=market_context_block,
+        cross_context="",
     )
+    blocks: list[dict] = [
+        {
+            "type": "text",
+            "text": cacheable_text,
+            "cache_control": {"type": "ephemeral"},
+        }
+    ]
+    if cross_context:
+        blocks.append({"type": "text", "text": cross_context})
+    return blocks
 
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+
+def _inject_bp2_to_history(history: list[dict]) -> list[dict]:
+    """Mark the last assistant message with a BP2 cache breakpoint.
+
+    Places a ``cache_control: ephemeral`` marker on the final content block of
+    the most recent assistant turn. On subsequent requests within the 5-minute
+    TTL window, all conversation history up to and including that turn is served
+    from cache rather than reprocessed.
+
+    Does not mutate the input list. Returns the original list unchanged when no
+    assistant message is found (e.g. first user turn).
+
+    Args:
+        history (list[dict]): Conversation history in Anthropic format.
+            Should NOT include the current user turn.
+
+    Returns:
+        list[dict]: A shallow copy of ``history`` with the last assistant turn's
+            final content block marked with ``cache_control: ephemeral``.
+    """
+    result = list(history)
+    for i in range(len(result) - 1, -1, -1):
+        msg = result[i]
+        if msg.get("role") != "assistant":
+            continue
+        content = msg["content"]
+        if isinstance(content, str):
+            # Normalise string content to a block list so cache_control can be attached.
+            result[i] = {
+                **msg,
+                "content": [
+                    {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+                ],
+            }
+        elif isinstance(content, list) and content:
+            last_block = {**content[-1], "cache_control": {"type": "ephemeral"}}
+            result[i] = {**msg, "content": [*content[:-1], last_block]}
+        return result
+    return result
 
 
 async def stream_crypto_chat(
@@ -168,6 +231,7 @@ async def stream_crypto_chat(
     market_context_block: str,
     model: str = DEFAULT_MODEL,
     locale: str = "en",
+    cross_context: str = "",
 ) -> AsyncGenerator[str, None]:
     """Stream a Claude response for a crypto / RWA assistant conversation turn.
 
@@ -188,6 +252,9 @@ async def stream_crypto_chat(
             ``crypto_data_service.build_market_context_block()``.
         model (str): 'sonnet' (default) or 'opus'.
         locale (str): 'en' (default) or 'pl' — appends Polish translation instruction.
+        cross_context (str): Formatted cross-domain context section from
+            ``cross_chat_context_service.format_cross_context_section()``.
+            Empty string if no cross-context is available.
 
     Yields:
         str: Incremental text delta chunks from the model stream.
@@ -203,12 +270,14 @@ async def stream_crypto_chat(
         )
 
     model_id = _resolve_model(model)
-    system_prompt = build_system_prompt(market_context_block)
+    system_blocks = build_system_prompt(market_context_block, cross_context=cross_context)
 
-    # Build final message: history + current user turn
+    # Build final message: history (with BP2 cache marker on last assistant turn) + current user turn.
+    # BP2 means conversation history is served from cache on every subsequent turn
+    # within the 5-minute TTL window.
     final_text = user_message + _TRANSLATE_SUFFIX if locale == "pl" else user_message
     messages_to_send: list[dict] = [
-        *message_history,
+        *_inject_bp2_to_history(message_history),
         {"role": "user", "content": final_text},
     ]
 
@@ -218,7 +287,7 @@ async def stream_crypto_chat(
         async with client.messages.stream(
             model=model_id,
             max_tokens=8192,
-            system=system_prompt,
+            system=system_blocks,
             messages=messages_to_send,
         ) as stream:
             async for text in stream.text_stream:

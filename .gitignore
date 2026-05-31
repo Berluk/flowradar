@@ -107,6 +107,7 @@ frontend/.vscode/
 *.iws
 *.ipr
 .vscode/mcp.json
+.claude/settings.local.json
 
 # =============================================================================
 # 🍎  macOS

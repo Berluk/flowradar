@@ -256,7 +256,7 @@ Only reference prices that are explicitly stated in the report text or key metri
 
 ## Full report text (for reference)
 {raw_text}
-
+{cross_context}
 ---
 Answer the follow-up question accurately.
 Reference specific numbers from the report and the analysis above.
@@ -321,7 +321,13 @@ async def stream_earnings_analysis(
             "model": _DEFAULT_MODEL,
             "max_tokens": _ANALYSIS_MAX_TOKENS,
             "temperature": 1,  # required by Anthropic API when thinking is enabled
-            "system": _ANALYSIS_SYSTEM_PROMPT,
+            "system": [
+                {
+                    "type": "text",
+                    "text": _ANALYSIS_SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             "messages": [{"role": "user", "content": user_message}],
             "thinking": {"type": "enabled", "budget_tokens": _THINKING_BUDGET},
             "betas": ["interleaved-thinking-2025-05-14"],
@@ -336,7 +342,13 @@ async def stream_earnings_analysis(
             "model": _DEFAULT_MODEL,
             "max_tokens": _ANALYSIS_MAX_TOKENS,
             "temperature": _ANALYSIS_TEMPERATURE,
-            "system": _ANALYSIS_SYSTEM_PROMPT,
+            "system": [
+                {
+                    "type": "text",
+                    "text": _ANALYSIS_SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             "messages": [{"role": "user", "content": user_message}],
         }
         async with _client.messages.stream(**stream_kwargs) as stream:
@@ -349,13 +361,53 @@ async def stream_earnings_analysis(
         "input_tokens": final.usage.input_tokens,
         "output_tokens": final.usage.output_tokens,
     }
-    if _EXTENDED_THINKING and hasattr(final.usage, "cache_read_input_tokens"):
-        # thinking tokens are not surfaced separately in the current SDK;
-        # include whatever extra fields the API returns.
-        pass
+    if hasattr(final.usage, "cache_read_input_tokens"):
+        usage["cache_read_input_tokens"] = final.usage.cache_read_input_tokens or 0
+    if hasattr(final.usage, "cache_creation_input_tokens"):
+        usage["cache_creation_input_tokens"] = final.usage.cache_creation_input_tokens or 0
     yield f"event: usage\ndata: {json.dumps(usage)}\n\n"
 
     yield "data: [DONE]\n\n"
+
+
+def _inject_bp2_to_history(history: list[dict]) -> list[dict]:
+    """Mark the last assistant message with a BP2 cache breakpoint.
+
+    Places a ``cache_control: ephemeral`` marker on the final content block of
+    the most recent assistant turn. On subsequent requests within the 5-minute
+    TTL window, all conversation history up to and including that turn is served
+    from cache rather than reprocessed.
+
+    Does not mutate the input list. Returns the original list unchanged when no
+    assistant message is found (e.g. first user turn).
+
+    Args:
+        history (list[dict]): Conversation history in Anthropic format.
+            May or may not include the current user turn as the final item.
+
+    Returns:
+        list[dict]: A shallow copy of ``history`` with the last assistant turn's
+            final content block marked with ``cache_control: ephemeral``.
+    """
+    result = list(history)
+    for i in range(len(result) - 1, -1, -1):
+        msg = result[i]
+        if msg.get("role") != "assistant":
+            continue
+        content = msg["content"]
+        if isinstance(content, str):
+            # Normalise string content to a block list so cache_control can be attached.
+            result[i] = {
+                **msg,
+                "content": [
+                    {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+                ],
+            }
+        elif isinstance(content, list) and content:
+            last_block = {**content[-1], "cache_control": {"type": "ephemeral"}}
+            result[i] = {**msg, "content": [*content[:-1], last_block]}
+        return result
+    return result
 
 
 async def stream_earnings_chat(
@@ -370,6 +422,7 @@ async def stream_earnings_chat(
     user_message: str,
     locale: str = "en",
     files: list[dict] | None = None,
+    cross_context: str = "",
 ) -> AsyncGenerator[str, None]:
     """Stream a follow-up chat turn about an earnings report.
 
@@ -392,12 +445,17 @@ async def stream_earnings_chat(
             Claude to reply in Polish.
         files (list[dict] | None): Optional list of attachment dicts with keys
             ``name``, ``media_type``, and ``data`` (base64). Passed as extra
-            content blocks alongside the user’s text message.
-
+            content blocks alongside the user’s text message.        cross_context (str): Formatted cross-domain context section from
+            ``cross_chat_context_service.format_cross_context_section()``.
+            Empty string if no cross-context is available.
     Yields:
         str: SSE-formatted text chunks from Claude.
     """
-    system_prompt = _CHAT_SYSTEM_TEMPLATE.format(
+    # Block 1 (cached): role + company data + report text — stable within a session.
+    # Format with cross_context="" so the placeholder is blanked out; cross_context
+    # is injected as a separate uncached block to always reflect the latest cross-session
+    # summaries (crossing between portfolio/earnings/crypto assistants).
+    system_block_cached = _CHAT_SYSTEM_TEMPLATE.format(
         today=date.today().isoformat(),
         company_name=company_name,
         ticker=ticker,
@@ -406,7 +464,17 @@ async def stream_earnings_chat(
         ai_summary=ai_summary,
         key_metrics=json.dumps(key_metrics, indent=2),
         raw_text=raw_text,
+        cross_context="",
     )
+    system_blocks: list[dict] = [
+        {
+            "type": "text",
+            "text": system_block_cached,
+            "cache_control": {"type": "ephemeral"},
+        }
+    ]
+    if cross_context:
+        system_blocks.append({"type": "text", "text": cross_context})
 
     # Cap history to most recent N turns
     capped_history = message_history[-_MAX_HISTORY_TURNS:]
@@ -425,17 +493,31 @@ async def stream_earnings_chat(
     else:
         user_content = final_user_message
 
-    messages = [*capped_history, {"role": "user", "content": user_content}]
+    # BP2: mark last assistant turn with cache_control so history is served from
+    # cache on every subsequent turn within the 5-minute TTL window.
+    messages = [*_inject_bp2_to_history(capped_history), {"role": "user", "content": user_content}]
 
     async with _client.messages.stream(
         model=_DEFAULT_MODEL,
         max_tokens=_CHAT_MAX_TOKENS,
         temperature=_CHAT_TEMPERATURE,
-        system=system_prompt,
+        system=system_blocks,
         messages=messages,
     ) as stream:
         async for text_chunk in stream.text_stream:
             yield f"data: {text_chunk}\n\n"
+
+        final = await stream.get_final_message()
+
+    usage: dict[str, int] = {
+        "input_tokens": final.usage.input_tokens,
+        "output_tokens": final.usage.output_tokens,
+    }
+    if hasattr(final.usage, "cache_read_input_tokens"):
+        usage["cache_read_input_tokens"] = final.usage.cache_read_input_tokens or 0
+    if hasattr(final.usage, "cache_creation_input_tokens"):
+        usage["cache_creation_input_tokens"] = final.usage.cache_creation_input_tokens or 0
+    yield f"event: usage\ndata: {json.dumps(usage)}\n\n"
 
     yield "data: [DONE]\n\n"
 

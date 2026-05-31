@@ -1,5 +1,5 @@
 """
-test_gemini_oi_service.py — Unit tests for backend/services/gemini_oi_service.py
+test_oi_swing_ai_service.py — Unit tests for services/oi_swing_ai_service.py
 
 Coverage:
     _build_swing_prompt         — contains ticker / option_type / strike /
@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from services.gemini_oi_service import (
+from services.oi_swing_ai_service import (
     _build_swing_prompt,
     _compress_setup,
     stream_batch_summary,
@@ -213,7 +213,9 @@ class TestStreamSwingInterpretation:
         mock_client = _mock_client(["Setup: ", "CONVERGENT ", "signal confirmed."])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
@@ -225,7 +227,9 @@ class TestStreamSwingInterpretation:
         mock_client = _mock_client(["Valid chunk", "Another valid"])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_swing_interpretation(_full_setup()):
@@ -240,7 +244,9 @@ class TestStreamSwingInterpretation:
         mock_client.messages = mock_messages
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             with pytest.raises(RuntimeError, match="Claude OI swing API call failed"):
                 async for _ in stream_swing_interpretation(_full_setup()):
@@ -255,7 +261,9 @@ class TestStreamSwingInterpretation:
         mock_client.messages = mock_messages
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             with pytest.raises(RuntimeError, match="model quota exceeded"):
                 async for _ in stream_swing_interpretation(_full_setup()):
@@ -277,9 +285,11 @@ class TestStreamSwingInterpretation:
 
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
             patch(
-                "services.gemini_oi_service._build_swing_prompt",
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
+            patch(
+                "services.oi_swing_ai_service._build_swing_prompt",
                 side_effect=capturing_build,
             ),
         ):
@@ -319,7 +329,9 @@ class TestStreamBatchSummary:
         mock_client = _mock_client(["Top 3 setups: ", "AAPL, TSLA, NVDA"])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup(), _full_setup("TSLA")]):
@@ -331,7 +343,9 @@ class TestStreamBatchSummary:
         mock_client = _mock_client(["Macro read: ", "Risk-on sentiment."])
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             collected = []
             async for chunk in stream_batch_summary([_full_setup()]):
@@ -346,7 +360,9 @@ class TestStreamBatchSummary:
         mock_client.messages = mock_messages
         with (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}),
-            patch("services.gemini_oi_service.anthropic.AsyncAnthropic", return_value=mock_client),
+            patch(
+                "services.oi_swing_ai_service.anthropic.AsyncAnthropic", return_value=mock_client
+            ),
         ):
             with pytest.raises(RuntimeError, match="Claude OI batch API call failed"):
                 async for _ in stream_batch_summary([_full_setup()]):

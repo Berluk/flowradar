@@ -128,7 +128,7 @@ ACCOUNT_EMAIL_VERIFICATION = "none"  # overridden to "mandatory" in production.p
 # ── djangorestframework-simplejwt ─────────────────────────────────────────────
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=365),  # user stays logged in until explicit logout
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": False,  # enable in Phase 4 when blacklist app is added
     "UPDATE_LAST_LOGIN": True,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed } from 'vue'
+import { ref, watch, nextTick, computed, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const { locale } = useI18n()
@@ -21,8 +21,10 @@ const typewriterDone = ref(false)
 
 let twQueue: string[] = []
 let twRunning = false
+const activeIntervals = new Set<ReturnType<typeof setInterval>>()
 
 function typewriterWrite(text: string): Promise<void> {
+  if (!text) return Promise.resolve()
   return new Promise(resolve => {
     let i = 0
     typewriterDisplayed.value.push('')
@@ -31,11 +33,19 @@ function typewriterWrite(text: string): Promise<void> {
       typewriterDisplayed.value[idx] = text.slice(0, ++i)
       if (i >= text.length) {
         clearInterval(interval)
+        activeIntervals.delete(interval)
         resolve()
       }
     }, 18) // ~55 chars/sec
+    activeIntervals.add(interval)
   })
 }
+
+onUnmounted(() => {
+  activeIntervals.forEach(clearInterval)
+  activeIntervals.clear()
+  twRunning = false
+})
 
 async function runTypewriterQueue() {
   if (twRunning) return
@@ -158,9 +168,9 @@ const visibleLines = computed(() => {
   const twCount = Math.min(TYPEWRITER_LINES, total)
   const instantLines = props.lines.slice(twCount)
   return [
-    ...typewriterDisplayed.value.map((text, i) => ({ text: translateLine(text), tw: true, idx: i })),
-    ...instantLines.map((text, i) => ({ text: translateLine(text), tw: false, idx: twCount + i })),
-  ]
+    ...typewriterDisplayed.value.map((text, i) => ({ text: translateLine(text ?? ''), tw: true, idx: i })),
+    ...instantLines.map((text, i) => ({ text: translateLine(text ?? ''), tw: false, idx: twCount + i })),
+  ].filter((e): e is { text: string; tw: boolean; idx: number } => e !== undefined && e !== null)
 })
 
 // Color-code terminal output lines

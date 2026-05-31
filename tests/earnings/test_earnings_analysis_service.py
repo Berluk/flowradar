@@ -76,6 +76,8 @@ class TestStreamEarningsAnalysis:
         final_msg = MagicMock()
         final_msg.usage.input_tokens = 1000
         final_msg.usage.output_tokens = 200
+        final_msg.usage.cache_read_input_tokens = 0
+        final_msg.usage.cache_creation_input_tokens = 0
 
         stream_obj = AsyncMock()
         stream_obj.text_stream = _text_stream()
@@ -167,8 +169,18 @@ class TestStreamEarningsChat:
             for chunk in chunks:
                 yield chunk
 
+        fake_usage = MagicMock()
+        fake_usage.input_tokens = 100
+        fake_usage.output_tokens = 50
+        fake_usage.cache_read_input_tokens = 0
+        fake_usage.cache_creation_input_tokens = 0
+
+        fake_final = MagicMock()
+        fake_final.usage = fake_usage
+
         stream_obj = AsyncMock()
         stream_obj.text_stream = _text_stream()
+        stream_obj.get_final_message = AsyncMock(return_value=fake_final)
 
         ctx = AsyncMock()
         ctx.__aenter__ = AsyncMock(return_value=stream_obj)
@@ -199,9 +211,10 @@ class TestStreamEarningsChat:
             )
 
         call_kwargs = mock_client.messages.stream.call_args[1]
-        system_prompt = call_kwargs["system"]
-        assert ai_summary in system_prompt
-        assert SAMPLE_RAW_TEXT in system_prompt
+        system_blocks = call_kwargs["system"]
+        system_text = " ".join(b["text"] for b in system_blocks if b.get("type") == "text")
+        assert ai_summary in system_text
+        assert SAMPLE_RAW_TEXT in system_text
 
     def test_system_prompt_injects_key_metrics(self):
         from services.earnings_analysis_service import stream_earnings_chat
@@ -227,8 +240,9 @@ class TestStreamEarningsChat:
             )
 
         call_kwargs = mock_client.messages.stream.call_args[1]
-        system_prompt = call_kwargs["system"]
-        assert "$10.1B" in system_prompt
+        system_blocks = call_kwargs["system"]
+        system_text = " ".join(b["text"] for b in system_blocks if b.get("type") == "text")
+        assert "$10.1B" in system_text
 
     def test_message_history_capped_at_40_turns(self):
         from services.earnings_analysis_service import stream_earnings_chat

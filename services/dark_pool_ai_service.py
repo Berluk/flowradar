@@ -1,5 +1,5 @@
 """
-gemini_service.py — Async streaming client for Claude Opus 4.6 (AI interpretation).
+dark_pool_ai_service.py — Async streaming client for Claude (dark pool AI interpretation).
 
 Filters raw terminal logs to extract only signal-rich lines (block trades,
 anomalies, regime changes) before sending to the model, minimising token cost.
@@ -471,7 +471,13 @@ async def stream_ai_interpretation(
             model=model_name,
             max_tokens=8192,
             temperature=0.4,
-            system=_SYSTEM_PROMPT,
+            system=[
+                {
+                    "type": "text",
+                    "text": _SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=messages,
         ) as stream:
             async for text in stream.text_stream:

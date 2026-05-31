@@ -50,7 +50,7 @@ from apps.earnings.serializers import (
     EarningsReportCreateSerializer,
     EarningsReportSerializer,
 )
-from services import earnings_analysis_service, earnings_parser_service
+from services import cross_chat_context_service, earnings_analysis_service, earnings_parser_service
 
 logger = logging.getLogger(__name__)
 
@@ -425,11 +425,19 @@ class EarningsStreamView(View):
             key_metrics = earnings_analysis_service.parse_key_metrics(full_text)
             sentiment = earnings_analysis_service.parse_sentiment(full_text)
 
+            from django.utils import timezone as _tz
+
             await sync_to_async(EarningsAnalysis.objects.filter(pk=analysis.pk).update)(
                 ai_summary=full_text,
                 key_metrics=key_metrics,
                 sentiment=sentiment,
                 token_usage=token_usage,
+                # QuerySet.update() bypasses auto_now=True — set explicitly so
+                # cross_chat_context_service can find this record by updated_at.
+                updated_at=_tz.now(),
+            )
+            await sync_to_async(EarningsReport.objects.filter(pk=report.pk).update)(
+                status=EarningsReport.DONE
             )
             await sync_to_async(EarningsReport.objects.filter(pk=report.pk).update)(
                 status=EarningsReport.DONE
@@ -531,6 +539,13 @@ class EarningsChatCreateView(View):
         history_qs = all_messages[:-1] if all_messages else []
         message_history = [{"role": m["role"], "content": m["content"]} for m in history_qs[-40:]]
 
+        # Fetch cross-domain context from other chat domains
+        cross_snippets = await cross_chat_context_service.get_cross_context_for_user(
+            user_id=user.id,
+            exclude_domain="earnings",
+        )
+        cross_context_str = cross_chat_context_service.format_cross_context_section(cross_snippets)
+
         async def event_stream():
             accumulated_chunks: list[str] = []
             try:
@@ -546,6 +561,7 @@ class EarningsChatCreateView(View):
                     user_message=user_message_text,
                     locale=locale,
                     files=chat_files if chat_files else None,
+                    cross_context=cross_context_str,
                 )
                 async for chunk in gen:
                     accumulated_chunks.append(chunk)
@@ -566,6 +582,41 @@ class EarningsChatCreateView(View):
                 role=EarningsChatMessage.ASSISTANT,
                 content=assistant_text,
             )
+
+            # Generate and persist session summary (fire-and-forget)
+            try:
+                all_msgs_for_summary = await sync_to_async(
+                    lambda: list(
+                        EarningsChatMessage.objects.filter(session=session)
+                        .order_by("created_at")
+                        .values("role", "content")[:100]
+                    )
+                )()
+                msgs_dicts = [
+                    {"role": m["role"], "content": m["content"]} for m in all_msgs_for_summary
+                ]
+                # Prepend the initial structured analysis so Haiku can summarise
+                # the full picture — not just the follow-up chat.
+                analysis_prefix = (
+                    f"ASSISTANT: [Initial structured earnings analysis]\n"
+                    f"{analysis.ai_summary[:3000]}\n\n"
+                )
+                transcript = analysis_prefix + cross_chat_context_service.build_transcript(
+                    msgs_dicts
+                )
+                summary = await cross_chat_context_service.generate_session_summary(
+                    domain="earnings",
+                    transcript=transcript,
+                    ticker=report.ticker,
+                )
+                if summary:
+                    from django.utils import timezone as dj_tz
+
+                    await sync_to_async(EarningsChatSession.objects.filter(pk=session.pk).update)(
+                        summary=summary, summary_updated_at=dj_tz.now()
+                    )
+            except Exception as summary_exc:
+                logger.warning("Earnings summary generation skipped: %s", summary_exc)
 
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"

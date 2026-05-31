@@ -146,6 +146,37 @@ class AttachmentSerializer(serializers.Serializer):
         return value
 
 
+class SessionIntentSerializer(serializers.Serializer):
+    """Validates the optional session intent block sent on the first message of a new session.
+
+    All fields are optional — an empty dict is valid (user skipped the modal).
+    """
+
+    VALID_GOALS = [
+        "ticker_entry",
+        "ticker_exit",
+        "portfolio_review",
+        "hedge",
+        "thesis_check",
+        "free_analysis",
+    ]
+    VALID_HORIZONS = ["swing", "positional", "long_term"]
+
+    goal = serializers.ChoiceField(choices=VALID_GOALS, default="free_analysis", required=False)
+    focus_ticker = serializers.CharField(
+        max_length=10, required=False, allow_blank=True, default=""
+    )
+    user_context = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
+    horizon = serializers.ChoiceField(choices=VALID_HORIZONS, default="positional", required=False)
+    risk_flag = serializers.BooleanField(required=False, default=False)
+
+    def validate_focus_ticker(self, value: str) -> str:
+        """Normalise focus ticker to uppercase."""
+        return value.strip().upper()
+
+
 class ChatRequestSerializer(serializers.Serializer):
     """Validates the request body for POST /api/assistant/chat."""
 
@@ -168,6 +199,7 @@ class ChatRequestSerializer(serializers.Serializer):
         default=list,
         max_length=5,
     )
+    session_intent = SessionIntentSerializer(required=False, default=dict)
 
     def validate_extra_tickers(self, value: list[str]) -> list[str]:
         """Normalise extra tickers to uppercase and deduplicate."""
